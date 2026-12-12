@@ -1,0 +1,41 @@
+name: Parkour
+version: '${version}'
+main: net.azisaba.jg.plugin.parkour.ParkourGame
+api-version: '26.3'
+description: アスレチック（コース・チェックポイント・タイムアタック・ランク・コイン・帽子）
+authors: [ amata1219, AzisabaNetwork ]
+depend: [ JunkGamesCore ]
+
+commands:
+  parkour:
+    description: コースの作成・削除・有効化・無効化・一覧・情報
+    usage: /<command> list | /<command> <コース名> <create|delete|enable|disable|info>
+    permission: parkour.admin
+  parkouredit:
+    description: コースの範囲選択を始める（選択ツールを受け取る）
+    usage: /<command> <コース名> | /<command> finish
+    permission: parkour.admin
+  parkourregion:
+    description: 選択した範囲をコースの領域・スタートライン・フィニッシュラインにする
+    usage: /<command> <region|startline|finishline>
+    permission: parkour.admin
+  parkoursetting:
+    description: コースの設定（カテゴリー・説明・スポーン・色・報酬・タイムアタック）
+    usage: /<command> [コース名] <info|category|description|spawn|color|rewards|timeattack> [値]
+    permission: parkour.admin
+  checkarea:
+    description: コースのチェックエリアを編集する
+    usage: /<command> [コース名] <add|set|insert|remove|clear|list> [番号]
+    permission: parkour.admin
+  coin:
+    description: プレイヤーのコインを操作する
+    usage: /<command> <プレイヤー> <deposit|withdraw|see> [枚数]
+    permission: parkour.admin
+  relayout:
+    description: ホットバーのアスレ用アイテムを配り直す（アスレのワールド内でのみ使用可）
+    usage: /<command>
+
+permissions:
+  parkour.admin:
+    description: コースの編集とコインの操作
+    default: op

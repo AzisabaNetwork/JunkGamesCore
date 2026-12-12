@@ -1,0 +1,15 @@
+# アスレのワールド。ここにいるプレイヤーが Parkour の参加者になる（JunkGames のワールド分割）
+parkour-worlds:
+  - parkour
+
+# 「ロビーにテレポートする」の行き先（ワールド名,x,y,z,yaw,pitch）。空なら最初のアスレのワールドのスポーン地点
+lobby: ''
+
+# コースの境界線のパーティクルを見せる距離（ブロック）
+particle-view-distance: 96
+
+# データの自動保存の間隔（ティック）
+autosave-interval-ticks: 6000
+
+# スコアボードの一番下に出す文字（空にすると行ごと消える）
+server-address: 'azisaba.net'

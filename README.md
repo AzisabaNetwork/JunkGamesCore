@@ -24,7 +24,7 @@ Language: Kotlin 2.4 (JVM 25)
 | `junkgames-platform-api` | Capability / Provider SPI（§12）。インターフェースとデータ型のみ | サーバーフォーク（ChiyoMixin）が `compileOnly` で依存し、Native Provider を実装する |
 | `junkgames-api` | ゲーム SDK（`net.azisaba.jg.sdk` ほか、0.x と同じパッケージ名）、ブロックSPI（§6.3）、IRモデル、型、実行時コンテキスト | ゲーム・アドオンのプラグインが `compileOnly` で依存する |
 | `junkgames-core` | プラグイン本体（`JunkGamesCore.jar`）。Kotlin 標準ライブラリを同梱 | サーバーに入れる |
-| `junkgames-plugin/*` | JunkGames 用の個別プラグイン（ブロック追加のサンプル、SDK のサンプル、JunkSurvival、RandomSound） | それぞれの jar をサーバーに入れる。詳しくは [junkgames-plugin/README.md](junkgames-plugin/README.md) |
+| `junkgames-plugin/*` | JunkGames 用の個別プラグイン（ブロック追加のサンプル、SDK のサンプル、JunkSurvival、Parkour、RandomSound） | それぞれの jar をサーバーに入れる。詳しくは [junkgames-plugin/README.md](junkgames-plugin/README.md) |
 
 ```
 net.azisaba.jg
