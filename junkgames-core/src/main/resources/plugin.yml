@@ -31,6 +31,14 @@ commands:
     description: マップ設定ツール
     usage: /<command> <edit|point|region|game|wand|info|save|exit>
     permission: junkgames.map
+  schedulerestart:
+    description: サーバーの再起動を予約する（予告・ホワイトリスト・全員退出・停止）
+    usage: /<command> <分 | 秒s | cancel | status | gc>
+    permission: junkgames.restart
+  restartextend:
+    description: GC 監視が予約した再起動の延期に投票する
+    usage: /<command>
+    permission: junkgames.play
 permissions:
   junkgames.play:
     description: /junkgames, /play, /leave
@@ -46,4 +54,10 @@ permissions:
     default: op
   junkgames.bypass.commands:
     description: use any command while in a match
+    default: op
+  junkgames.restart:
+    description: /schedulerestart
+    default: op
+  junkgames.restart.extend-immediately:
+    description: one /restartextend vote is enough to push the restart back
     default: op

@@ -102,6 +102,17 @@ plugins/JunkGamesCore/
 | `/jgmap point add\|clear <name>` | | 立っている位置を地点として登録（複数可） |
 | `/jgmap region add\|clear <name>` | | ワンドの pos1（左クリック）/ pos2（右クリック）の直方体を領域に追加 |
 | `/jgmap game add <game>` / `info` / `save` / `exit` | | 対応ゲームの追加、要件チェック、保存（定義＋テンプレート）、終了 |
+| `/schedulerestart <分 \| 秒s \| cancel \| status \| gc>` | `junkgames.restart` | 再起動の予約・取り消し・残り時間。予告を出し、直前にホワイトリストを有効にし、全員を退出させてから停止する |
+| `/restartextend` | `junkgames.play` | GC 監視が予約した再起動の延期に投票する |
+
+## サーバーの運用
+
+`config.yml` の `server:` で設定します。
+
+- **再起動の予約**（`/schedulerestart`）: 60分前から段階的に予告し、`whitelist-before-seconds`（既定 120 秒）前にホワイトリストを有効にします。時間になると全員を退出させ（試合は終わり、持ち物は通常の退出処理で戻ります）、サーバーを停止します。ホワイトリストは元の状態に戻します。Paper と Folia の両方で動きます。
+- **GC 監視**（`gc-watchdog`、既定は無効）: フル GC が短い間隔で続く（メモリが足りなくなっている）と再起動を予約します。プレイヤーは `/restartextend` で延期に投票でき、規定人数（既定 5 人）で延期されます。
+- **起動直後の参加制限**: 起動から `join-guard-seconds`（既定 10 秒）の間は接続を断ります。
+- **ゲームモード変更の記録**と、メニューを閉じたときのインベントリの再送（取り消したクリックのアイテムがクライアントに残るのを防ぐ）。
 
 ## ハブと SDK（0.x から引き継いだ機能）
 

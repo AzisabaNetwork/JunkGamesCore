@@ -51,3 +51,22 @@ allowed-commands-in-game:
   - msg
   - tell
   - r
+
+# Server operation.
+server:
+  # Refuse logins for this many seconds after the plugin starts (other plugins are still getting ready).
+  join-guard-seconds: 10
+  # Log every game mode change to the console.
+  log-gamemode-changes: true
+  restart:
+    # /schedulerestart: the whitelist is turned on this many seconds before the restart.
+    whitelist-before-seconds: 120
+    kick-message: 'サーバーを再起動します'
+    # Schedule a restart when full GCs keep coming (memory running out).
+    gc-watchdog:
+      enabled: false
+      max-minutes-between: 5     # full GCs closer than this count up
+      count: 10                  # this many in a row trigger the restart
+      restart-after-seconds: 600
+      extend-votes: 5            # /restartextend votes needed to push it back
+      extend-to-seconds: 900
