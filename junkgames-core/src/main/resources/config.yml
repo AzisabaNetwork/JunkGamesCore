@@ -48,6 +48,10 @@ warm-pool: {}
 # Commands players may use while in a match.
 allowed-commands-in-game:
   - leave
+  - help
+  - wiki
+  - vote
+  - ngword
   - msg
   - tell
   - r
@@ -70,3 +74,49 @@ server:
       restart-after-seconds: 600
       extend-votes: 5            # /restartextend votes needed to push it back
       extend-to-seconds: 900
+
+# /help [項目]: 項目ごとの行（MiniMessage）。/help だけなら menu を表示します。
+help:
+  menu:
+    - '<gold>==== <yellow>JunkGames ヘルプ</yellow> ===='
+    - '<aqua>/help games</aqua> <gray>- ゲームの遊び方'
+    - '<aqua>/help commands</aqua> <gray>- よく使うコマンド'
+    - '<aqua>/help vote</aqua> <gray>- 投票について'
+  games:
+    - '<yellow>/jg</yellow> <gray>でゲームの選択画面を開き、遊びたいゲームを選んでください。'
+    - '<yellow>/leave</yellow> <gray>でいつでもゲームから抜けられます。'
+  commands:
+    - '<yellow>/jg</yellow> <gray>- ゲームの選択画面'
+    - '<yellow>/leave</yellow> <gray>- ゲームから退出'
+    - '<yellow>/wiki</yellow> <gray>- Wiki のリンク'
+    - '<yellow>/vote</yellow> <gray>- 投票サイト'
+    - '<yellow>/ngword</yellow> <gray>- 見たくない言葉を伏せ字にする'
+  vote:
+    - '<yellow>/vote</yellow> <gray>のサイトで投票すると、投票ポイントと報酬がもらえます。'
+    - '<gray>オフラインのときの投票は、次にログインしたときに受け取れます。'
+
+# Links shown by /wiki (name: URL).
+links:
+  wiki:
+    公式Wiki: 'https://azisabaofficial.playing.wiki/'
+    非公式Wiki: 'https://aziserver.playing.wiki/'
+
+# /ngword: personal NG words, masked with * in the chat that player sees.
+ngword:
+  max-words: 100
+  max-length: 32
+
+# Server list votes (/vote). Votes are received through NuVotifier when it is installed.
+vote:
+  # name: URL
+  sites:
+    JMS: 'https://minecraft.jp/servers/azisaba.net'
+    MinePortal: 'https://mineportal.jp/servers/cmnd29mta000012e0nk9bkxmj'
+  # Run once per vote. Every vote also adds 1 vote point.
+  #   type: firework            打ち上げ花火（見た目だけ）
+  #   type: message, text       本人へのメッセージ（MiniMessage）
+  #   type: command, command    コンソールで実行（<player> はプレイヤー名）
+  rewards:
+    - type: firework
+    - type: message
+      text: '<gold>投票ポイントを1ポイント獲得しました！'

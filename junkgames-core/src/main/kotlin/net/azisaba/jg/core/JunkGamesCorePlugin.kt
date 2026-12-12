@@ -1,6 +1,13 @@
 package net.azisaba.jg.core
 
+import net.azisaba.jg.core.server.DebugVoteCommand
 import net.azisaba.jg.core.server.GcWatchdog
+import net.azisaba.jg.core.server.HelpCommand
+import net.azisaba.jg.core.server.NgWordCommand
+import net.azisaba.jg.core.server.NgWords
+import net.azisaba.jg.core.server.VoteCommand
+import net.azisaba.jg.core.server.Votes
+import net.azisaba.jg.core.server.WikiCommand
 import net.azisaba.jg.core.server.RestartExtendCommand
 import net.azisaba.jg.core.server.RestartScheduler
 import net.azisaba.jg.core.server.ScheduleRestartCommand
@@ -120,6 +127,18 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
         server.pluginManager.registerEvents(ServerGuardListener(this), this)
         bind("schedulerestart", ScheduleRestartCommand(restart, gcWatchdog))
         bind("restartextend", RestartExtendCommand(gcWatchdog))
+
+        // community: help, wiki, personal NG words, server list votes
+        val ngWords = NgWords(this, outbox.io)
+        val votes = Votes(this, outbox.io)
+        server.pluginManager.registerEvents(ngWords, this)
+        server.pluginManager.registerEvents(votes, this)
+        votes.hookVotifier()
+        bind("help", HelpCommand(this))
+        bind("wiki", WikiCommand(this))
+        bind("ngword", NgWordCommand(this, ngWords))
+        bind("vote", VoteCommand(this, votes))
+        bind("debugvote", DebugVoteCommand(votes))
 
         JunkGamesApi.set(this)
         server.servicesManager.register(JunkGamesApi::class.java, this, this, ServicePriority.Normal)
