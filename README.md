@@ -104,6 +104,11 @@ plugins/JunkGamesCore/
 | `/jgmap game add <game>` / `info` / `save` / `exit` | | 対応ゲームの追加、要件チェック、保存（定義＋テンプレート）、終了 |
 | `/schedulerestart <分 \| 秒s \| cancel \| status \| gc>` | `junkgames.restart` | 再起動の予約・取り消し・残り時間。予告を出し、直前にホワイトリストを有効にし、全員を退出させてから停止する |
 | `/restartextend` | `junkgames.play` | GC 監視が予約した再起動の延期に投票する |
+| `/help [項目]` | `junkgames.play` | ヘルプ（`config.yml` の `help:`） |
+| `/wiki` | `junkgames.play` | Wiki のリンク（`links.wiki`） |
+| `/ngword add\|remove\|clear\|list [ワード]` | `junkgames.play` | 自分にだけ効く NG ワード。自分に見えるチャットで伏せ字になる |
+| `/vote` | `junkgames.play` | 投票サイトのリンクと自分の投票ポイント |
+| `/debugvote <player> [サイト名]` | `junkgames.vote.debug` | 投票が届いたときの動作を試す |
 
 ## サーバーの運用
 
@@ -113,6 +118,9 @@ plugins/JunkGamesCore/
 - **GC 監視**（`gc-watchdog`、既定は無効）: フル GC が短い間隔で続く（メモリが足りなくなっている）と再起動を予約します。プレイヤーは `/restartextend` で延期に投票でき、規定人数（既定 5 人）で延期されます。
 - **起動直後の参加制限**: 起動から `join-guard-seconds`（既定 10 秒）の間は接続を断ります。
 - **ゲームモード変更の記録**と、メニューを閉じたときのインベントリの再送（取り消したクリックのアイテムがクライアントに残るのを防ぐ）。
+- **ヘルプと Wiki**（`/help`, `/wiki`）: 内容は `config.yml` の `help:` と `links.wiki` に MiniMessage で書きます。
+- **NG ワード**（`/ngword`）: 各プレイヤーが見たくない言葉を登録すると、その人に見えるチャットだけ `*` で伏せ字になります。`plugins/JunkGamesCore/ngwords.yml` に保存します。
+- **投票**（`/vote`）: NuVotifier が入っていれば投票を受け取り、全体にお知らせして報酬を渡します。オフラインのプレイヤーの分は次のログイン時に渡します。投票ごとに投票ポイントが 1 増え（`votes.yml`）、`vote.rewards` の報酬（花火・メッセージ・コンソールコマンド）を実行します。報酬の中身は仮で、ゲームの内容には影響しません。
 
 ## ハブと SDK（0.x から引き継いだ機能）
 

@@ -8,6 +8,8 @@ website: https://github.com/AzisabaNetwork/JunkGamesCore
 folia-supported: true
 # old game plugins declare `depend: [JunkGames]` (the 0.x plugin name)
 provides: [ JunkGames ]
+# NuVotifier (optional): votes are rewarded when it is installed
+softdepend: [ Votifier ]
 # kotlin-stdlib is bundled in this jar; plugins in junkgames-plugin/ get it via `depend: [JunkGamesCore]`
 commands:
   junkgames:
@@ -39,6 +41,26 @@ commands:
     description: GC 監視が予約した再起動の延期に投票する
     usage: /<command>
     permission: junkgames.play
+  help:
+    description: ヘルプを表示する
+    usage: /<command> [項目]
+    permission: junkgames.play
+  wiki:
+    description: Wiki のリンクを表示する
+    usage: /<command>
+    permission: junkgames.play
+  ngword:
+    description: 自分にだけ効く NG ワード（チャットで伏せ字になる）
+    usage: /<command> <add|remove|clear|list> [ワード]
+    permission: junkgames.play
+  vote:
+    description: 投票サイトと自分の投票ポイントを表示する
+    usage: /<command>
+    permission: junkgames.play
+  debugvote:
+    description: 投票が届いたときの動作を試す
+    usage: /<command> <player> [サイト名]
+    permission: junkgames.vote.debug
 permissions:
   junkgames.play:
     description: /junkgames, /play, /leave
@@ -60,4 +82,7 @@ permissions:
     default: op
   junkgames.restart.extend-immediately:
     description: one /restartextend vote is enough to push the restart back
+    default: op
+  junkgames.vote.debug:
+    description: /debugvote
     default: op
