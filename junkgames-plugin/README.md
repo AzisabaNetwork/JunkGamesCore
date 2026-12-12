@@ -7,6 +7,7 @@ JunkGames サーバー用の個別プラグインをまとめて置くディレ�
 | [`sample/`](sample) | JunkGamesSample | ブロックを追加するプラグインのひな形（ブロック追加・コマンド・ゲーム同梱・テスト） |
 | [`sdk-sample/`](sdk-sample) | JunkGamesSdkSample | SDK（`JunkGame`）で作るゲームのひな形（ワールド宣言・SDK イベント・ゲーム内専用コマンド・GUI・チャット入力） |
 | [`junk-survival/`](junk-survival) | JunkSurvival | めちゃくちゃサバイバル。SDK のゲームとして選択画面に出る（[AzisabaNetwork/JunkSurvival](https://github.com/AzisabaNetwork/JunkSurvival) から移行） |
+| [`parkour/`](parkour) | Parkour | アスレチック。SDK のゲームとして選択画面に出る |
 | [`random-sound/`](random-sound) | RandomSound | ランダムサウンド（[AzisabaNetwork/RandomSound](https://github.com/AzisabaNetwork/RandomSound) から移行） |
 
 ## 新しいプラグインを追加する
