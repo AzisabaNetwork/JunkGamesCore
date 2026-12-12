@@ -1,15 +1,15 @@
 # RandomSound
 
-- サーバーに参加して7秒後に、ランダムな音が鳴る
-- リズムワールド（`config.yml` の `rhythm-world`、既定は `RhythmWorld`）で棒を持って左クリックすると、ランダムな音が鳴り、音の名前がアクションバーに出る
+ランダムに音を鳴らすだけのプラグインです。
 
-[AzisabaNetwork/RandomSound](https://github.com/AzisabaNetwork/RandomSound)（Spigot 1.17、作者: 46kuri_）を Kotlin / Paper 26.3 に移植したものです。
+- サーバーに入って7秒たつと、ランダムな音が鳴ります。
+- リズムワールド（`config.yml` の `rhythm-world`、最初は `RhythmWorld`）で棒を持って左クリックすると、ランダムな音が鳴って、音の名前がアクションバーに出ます。
 
-## 旧版からの変更点
+元は [AzisabaNetwork/RandomSound](https://github.com/AzisabaNetwork/RandomSound)（作者: 46kuri_）です。
 
-| 項目 | 旧版 | 移行後 |
-|---|---|---|
-| 参加時の音 | `java.util.Timer` の別スレッドから鳴らしていた | プレイヤーのスケジューラで鳴らす（Folia・Minogami でも安全） |
-| 左クリックの判定 | 右クリック以外（感圧板を踏んだときなども）で鳴っていた | 左クリックだけ |
-| 音の一覧 | `Sound.values()`（26.x ではレジストリになった） | サウンドのレジストリから取得。除外する音は `config.yml` |
-| ワールド名・待ち時間 | ソースに固定 | `config.yml` |
+## 元のプラグインと違うところ
+
+- 参加時の音を別スレッドのタイマーではなく、プレイヤーのスケジューラで鳴らすようにしました。Folia や Minogami でも問題なく動きます。
+- 感圧板を踏んだときなどにも鳴っていたのを、左クリックのときだけにしました。
+- 音の一覧をサウンドのレジストリから取るようにしました。鳴らしたくない音は `config.yml` で外せます。
+- ワールド名と待ち時間を `config.yml` で変えられるようにしました。
