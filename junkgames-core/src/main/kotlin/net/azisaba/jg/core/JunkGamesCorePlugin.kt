@@ -1,5 +1,10 @@
 package net.azisaba.jg.core
 
+import net.azisaba.jg.core.server.GcWatchdog
+import net.azisaba.jg.core.server.RestartExtendCommand
+import net.azisaba.jg.core.server.RestartScheduler
+import net.azisaba.jg.core.server.ScheduleRestartCommand
+import net.azisaba.jg.core.server.ServerGuardListener
 import net.azisaba.jg.api.JunkGamesApi
 import net.azisaba.jg.api.block.BlockRegistry
 import net.azisaba.jg.core.block.BlockExporter
@@ -58,6 +63,8 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
     override val registry = BlockRegistryImpl()
     override val blocks: BlockRegistry get() = registry
     private lateinit var mapEditor: MapEditor
+    private lateinit var restart: RestartScheduler
+    private lateinit var gcWatchdog: GcWatchdog
     private val reloadPending = AtomicBoolean(false)
     @Volatile private var started = false
 
@@ -107,6 +114,13 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
         bind("jgadmin", AdminCommand(this))
         bind("jgmap", MapCommand(mapEditor))
 
+        // server operation: restart reservation, GC watchdog, startup join guard
+        restart = RestartScheduler(this)
+        gcWatchdog = GcWatchdog(this, restart).also { it.register() }
+        server.pluginManager.registerEvents(ServerGuardListener(this), this)
+        bind("schedulerestart", ScheduleRestartCommand(restart, gcWatchdog))
+        bind("restartextend", RestartExtendCommand(gcWatchdog))
+
         JunkGamesApi.set(this)
         server.servicesManager.register(JunkGamesApi::class.java, this, this, ServicePriority.Normal)
         server.servicesManager.register(JunkGamesSdk::class.java, hub, this, ServicePriority.Normal)
@@ -131,6 +145,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
 
     override fun onDisable() {
         if (!::outbox.isInitialized) return
+        if (::gcWatchdog.isInitialized) gcWatchdog.unregister()
         runCatching { mapEditor.shutdown() }.onFailure { logger.log(Level.SEVERE, "map editor shutdown", it) }
         runCatching { instances.shutdown() }.onFailure { logger.log(Level.SEVERE, "instance shutdown", it) }
         JunkGamesApi.set(null)
