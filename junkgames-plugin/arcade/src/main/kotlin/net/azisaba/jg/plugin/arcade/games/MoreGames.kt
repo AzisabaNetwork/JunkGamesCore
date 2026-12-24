@@ -366,6 +366,9 @@ class Reflexes(c: MatchContext) : Match(c) {
     private var until = 60
     private var feintAt = -1
     private val done = LinkedHashMap<Gamer, Int>()
+    private val fastest = HashMap<Gamer, Long>()
+
+    override fun recordOf(g: Gamer) = fastest[g]
 
     override fun build() {
         build.fill(-9, 64, -5, 9, 64, 7, Material.POLISHED_DEEPSLATE)
@@ -411,6 +414,7 @@ class Reflexes(c: MatchContext) : Match(c) {
             done[g] = -1
             return g.point(-1, "フライング!")
         }
+        fastest.merge(g, (ticks - greenAt) * 50L, ::minOf)
         val rank = done.values.count { it >= 0 } + 1
         done[g] = ticks - greenAt
         g.point(maxOf(1, 4 - rank), "${rank}番目! ${(ticks - greenAt) * 50}ミリ秒")

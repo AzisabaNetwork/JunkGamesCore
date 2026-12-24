@@ -140,6 +140,11 @@ abstract class PuzzleGame<B : Booth>(c: MatchContext, width: Int, height: Int, p
     private var until = 0
     private var pause = false
     private val solved = LinkedHashSet<Gamer>()
+    private var began = 0
+
+    /** Rounds solved, and the ticks needed for them. */
+    private val solvedRounds = HashMap<Gamer, Int>()
+    private val spent = HashMap<Gamer, Int>()
 
     protected abstract fun compose(round: Int)
     protected abstract fun reset(b: B)
@@ -154,6 +159,7 @@ abstract class PuzzleGame<B : Booth>(c: MatchContext, width: Int, height: Int, p
         solved.clear()
         compose(round)
         until = ticks + roundSeconds * 20
+        began = ticks
         booths.values.forEach { reset(it) }
         title("<yellow>第${round}問", "", 0, 20)
     }
@@ -164,6 +170,9 @@ abstract class PuzzleGame<B : Booth>(c: MatchContext, width: Int, height: Int, p
 
     protected fun solve(b: B) {
         if (!solved.add(b.gamer)) return
+        spent.merge(b.gamer, ticks - began, Int::plus)
+        // the record is the time for all puzzles, so all of them have to be solved
+        if (solvedRounds.merge(b.gamer, 1, Int::plus) == rounds) submit(b.gamer, spent.getValue(b.gamer) * 50L)
         b.gamer.point(maxOf(1, 6 - solved.size), "クリア!")
         b.sound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.4f)
         firework(at(b.x + 0.5, 67.0, 5.0), Color.YELLOW)

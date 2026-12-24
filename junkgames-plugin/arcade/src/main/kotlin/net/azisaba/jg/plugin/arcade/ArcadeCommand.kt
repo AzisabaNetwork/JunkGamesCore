@@ -5,7 +5,7 @@ import org.bukkit.command.CommandSender
 import org.bukkit.command.TabExecutor
 import org.bukkit.entity.Player
 
-/** `/arcade <list|stats|top|start|stop>` — declared in plugin.yml. */
+/** `/arcade <list|stats|best|top|start|stop>` — declared in plugin.yml. */
 class ArcadeCommand(private val plugin: Arcade) : TabExecutor {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<String>): Boolean {
         val player = sender as? Player
@@ -26,6 +26,25 @@ class ArcadeCommand(private val plugin: Arcade) : TabExecutor {
                     sender.sendRichMessage("<yellow>${it.spec.title}</yellow> <gray>${plugin.stats.wins(player.uniqueId, id)}勝 / ${plugin.stats.plays(player.uniqueId, id)}戦")
                 }
             }
+            "best" -> {
+                val record = game?.spec?.record
+                if (game != null && record != null) {
+                    sender.sendRichMessage("<gold>${game.spec.title}<gray>の記録ランキング")
+                    val all = plugin.stats.bests(game.spec)
+                    if (all.isEmpty()) sender.sendRichMessage("<gray>まだ記録がありません。最初の1人になろう!")
+                    all.take(10).forEachIndexed { i, (name, value) -> sender.sendRichMessage("<yellow>${i + 1}.</yellow> $name <white>${record.show(value)}") }
+                    val mine = player?.let { plugin.stats.best(it.uniqueId, game.spec.id) } ?: return true
+                    sender.sendRichMessage("<gray>あなた: <white>${record.show(mine)} <gray>(${all.count { record.better(it.second, mine) } + 1}位)")
+                    return true
+                }
+                player ?: return true
+                val mine = plugin.games.mapNotNull { g -> g.spec.record?.let { r -> plugin.stats.best(player.uniqueId, g.spec.id)?.let { Triple(g.spec, r, it) } } }
+                if (mine.isEmpty()) sender.sendRichMessage("<gray>まだ自己ベストがありません")
+                mine.forEach { (spec, r, value) ->
+                    val first = plugin.stats.champion(spec)?.second == value
+                    sender.sendRichMessage("<click:run_command:'/arcade best ${spec.id}'><yellow>${spec.title}</yellow> <white>${r.show(value)}</white></click>" + if (first) " <gold>♛" else "")
+                }
+            }
             "top" -> {
                 sender.sendRichMessage("<gold>勝利数ランキング<gray>（${game?.spec?.title ?: "全ゲーム"}）")
                 plugin.stats.top(game?.spec?.id).forEachIndexed { i, (name, wins) -> sender.sendRichMessage("<yellow>${i + 1}.</yellow> $name <gray>${wins}勝") }
@@ -42,8 +61,8 @@ class ArcadeCommand(private val plugin: Arcade) : TabExecutor {
     }
 
     override fun onTabComplete(sender: CommandSender, command: Command, label: String, args: Array<String>): List<String> = when (args.size) {
-        1 -> listOf("list", "stats", "top") + if (sender.hasPermission("junkarcade.admin")) listOf("start", "stop") else emptyList()
-        2 -> if (args[0] in setOf("top", "start", "stop")) plugin.games.map { it.spec.id } else emptyList()
+        1 -> listOf("list", "stats", "best", "top") + if (sender.hasPermission("junkarcade.admin")) listOf("start", "stop") else emptyList()
+        2 -> if (args[0] == "best") plugin.games.filter { it.spec.record != null }.map { it.spec.id } else if (args[0] in setOf("top", "start", "stop")) plugin.games.map { it.spec.id } else emptyList()
         else -> emptyList()
     }.filter { it.startsWith(args.last(), true) }
 }

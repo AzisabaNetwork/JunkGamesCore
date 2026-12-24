@@ -58,4 +58,13 @@ class GamesTest {
             assertTrue(dropped.size >= 3)
         }
     }
+
+    @Test
+    fun `records know what is better`() {
+        assertTrue(Record.points("点").better(5, 4))
+        assertTrue(Record.time().better(900, 1000))
+        assertTrue(!Record.time().better(1000, 1000))
+        assertEquals("9.05秒", Record.duration(9050))
+        assertEquals("1分05.50秒", Record.duration(65_500))
+    }
 }

@@ -124,6 +124,13 @@ abstract class Match(private val context: MatchContext) {
     protected open fun onLeave(g: Gamer) {}
     protected open fun sidebar(g: Gamer): List<String> = emptyList()
 
+    /** What counts as [g]'s personal best attempt right now, or null when there is nothing to count. */
+    protected open fun recordOf(g: Gamer): Long? = when (spec.record?.source) {
+        Record.Source.SCORE -> g.score.toLong().takeIf { it > 0 }
+        Record.Source.SURVIVAL -> playedMillis.takeIf { it > 0 }
+        else -> null
+    }
+
     open fun onMove(g: Gamer, from: Location, to: Location) {}
     open fun onBreak(g: Gamer, b: Block, e: BlockBreakEvent): Boolean = false
     open fun onPlace(g: Gamer, b: Block, e: BlockPlaceEvent): Boolean = false
@@ -156,6 +163,8 @@ abstract class Match(private val context: MatchContext) {
     /** Seconds left. */
     var left = 0
         protected set
+    /** Time since the players were let go. */
+    protected val playedMillis: Long get() = maxOf(0, ticks - freeze * 20) * 50L
     val alive: List<Gamer> get() = gamers.values.filter { it.alive }
     /** Alive and not waiting to respawn. */
     val active: List<Gamer> get() = gamers.values.filter { it.alive && !it.respawning }
@@ -199,6 +208,7 @@ abstract class Match(private val context: MatchContext) {
         p.inventory.setItem(8, item(Material.RED_BED, LEAVE_ITEM))
         p.sendMessage(mm("<gold><bold>${spec.title}"))
         spec.rules.forEach { p.sendMessage(mm("<gray>・$it")) }
+        spec.record?.let { r -> plugin.stats.best(p.uniqueId, spec.id)?.let { p.sendMessage(mm("<gold>自己ベスト: <white>${r.show(it)}")) } }
         tell("<yellow>${p.name}</yellow> <gray>が参加しました (${gamers.size}/${spec.max})")
         if (gamers.size == spec.min) countdown = plugin.config.getInt("countdown-seconds", 20)
         if (gamers.size == spec.max) countdown = minOf(countdown, plugin.config.getInt("full-countdown-seconds", 5))
@@ -216,6 +226,8 @@ abstract class Match(private val context: MatchContext) {
             }
             MatchState.PLAYING -> {
                 tell("<yellow>${g.name}</yellow> <gray>が退出しました")
+                // what was reached stays reached
+                if (spec.record?.live == true) guard { recordOf(g)?.let { submit(g, it, p) } }
                 guard { onLeave(g) }
                 g.alive = false
                 checkEnd()
@@ -301,6 +313,7 @@ abstract class Match(private val context: MatchContext) {
         if (state != MatchState.PLAYING) return
         onTick()
         if (state != MatchState.PLAYING || ticks % 20 != 0) return
+        cheerRecords()
         left--
         if (left <= 0) return onTimeUp()
         if (left <= 5 || left == 10 || left == 30) {
@@ -354,6 +367,7 @@ abstract class Match(private val context: MatchContext) {
         g.alive = false
         g.respawning = false
         val p = g.player
+        if (spec.record?.source == Record.Source.SURVIVAL) recordOf(g)?.let { submit(g, it) }
         toSpectator(p)
         p.showTitle(titleOf("<red><bold>脱落!", "<gray>残り${alive.size}人", 0, 40))
         checkEnd()
@@ -428,10 +442,49 @@ abstract class Match(private val context: MatchContext) {
         }
         plugin.stats.saveAsync()
         tell("<gold><bold>$text")
+        if (spec.record != null) gamers.values.forEach { g -> guard { recordOf(g)?.let { submit(g, it) } } }
         gamers.values.sortedByDescending { it.score }.filter { it.score > 0 }.take(3).forEachIndexed { i, g -> tell("<yellow>${i + 1}位</yellow> ${g.name} <gray>${g.score}点") }
-        tell("<click:run_command:'/${spec.id}'><green>[もう一度遊ぶ]</green></click>  <click:run_command:'/jg'><aqua>[ほかのゲーム]</aqua></click>")
+        tell("<click:run_command:'/${spec.id}'><green>[もう一度遊ぶ]</green></click>  <click:run_command:'/jg'><aqua>[ほかのゲーム]</aqua></click>" + if (spec.record == null) "" else "  <click:run_command:'/arcade best ${spec.id}'><gold>[記録ランキング]</gold></click>")
         sound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f)
         repeat(4) { i -> later(i * 20 + 1) { winners.forEach { g -> if (g.id in gamers) firework(g.player.location, Color.YELLOW) } } }
+    }
+
+    // ---------------------------------------------------------------- personal bests
+
+    private val submitted = HashSet<UUID>()
+    private val cheered = HashSet<UUID>()
+
+    /** Counts [value] as [g]'s result of this match, once. Tells them how it compares to their best. */
+    protected fun submit(g: Gamer, value: Long, p: Player = g.player) {
+        val record = spec.record ?: return
+        if (!submitted.add(g.id)) return
+        val old = plugin.stats.best(g.id, spec.id)
+        val top = plugin.stats.champion(spec)
+        if (old != null && !record.better(value, old)) {
+            val gap = kotlin.math.abs(value - old)
+            p.sendMessage(mm("<gray>今回 <white>${record.show(value)}</white> ／ 自己ベスト <white>${record.show(old)}</white>" + if (gap == 0L) " <yellow>タイ記録!" else " <red>あと${record.show(gap)}!"))
+            return
+        }
+        plugin.stats.setBest(g.id, g.name, spec, value)
+        plugin.stats.saveAsync()
+        p.sendMessage(mm(if (old == null) "<gold><bold>★ 初記録!</bold> <white>${record.show(value)}" else "<gold><bold>★ 自己ベスト更新!</bold> <gray>${record.show(old)} → <yellow><bold>${record.show(value)}"))
+        p.playSound(p.location, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.2f)
+        if (top == null || record.better(value, top.second)) {
+            tell("<gradient:gold:yellow><bold>♛ サーバー新記録!</bold></gradient> <yellow>${g.name}</yellow> <white>${record.show(value)}" + if (top == null) "" else " <gray>(これまで: ${top.first} ${record.show(top.second)})")
+        }
+    }
+
+    /** During the match: the moment somebody passes their best. */
+    private fun cheerRecords() {
+        val record = spec.record?.takeIf { it.live && it.source != Record.Source.GAME } ?: return
+        for (g in active) {
+            if (g.id in cheered) continue
+            val best = plugin.stats.best(g.id, spec.id) ?: continue
+            if (recordOf(g)?.let { record.better(it, best) } != true) continue
+            cheered += g.id
+            g.player.showTitle(titleOf("", "<gold><bold>★ 自己ベスト更新中! ★", 0, 30))
+            g.player.playSound(g.player.location, Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.6f)
+        }
     }
 
     fun close() {
@@ -504,6 +557,9 @@ abstract class Match(private val context: MatchContext) {
                 lines += "<gray>残り時間 <white>${time(maxOf(0, left))}"
                 if (!respawns) lines += "<gray>生存者 <white>${alive.size}人"
                 guard { lines += sidebar(g) }
+            }
+            spec.record?.let { r ->
+                plugin.stats.best(g.id, spec.id)?.let { lines.add(minOf(1, lines.size), "<gray>自己ベスト ${if (g.id in cheered) "<gold>更新中!" else "<white>${r.show(it)}"}") }
             }
             val objective = board.getObjective("arcade")!!
             for (i in 0 until 15) {

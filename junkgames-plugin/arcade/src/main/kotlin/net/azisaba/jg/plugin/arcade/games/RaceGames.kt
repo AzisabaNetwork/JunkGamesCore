@@ -45,6 +45,7 @@ abstract class RaceGame(c: MatchContext, private val places: Int = 3) : Match(c)
     protected fun goal(g: Gamer) {
         if (!goals.add(g)) return
         g.score = 1000 - goals.size
+        submit(g, playedMillis)
         tell("<gold>${goals.size}位</gold> <yellow>${g.name}</yellow> <gray>がゴールしました! (${"%.2f".format((ticks - freeze * 20) / 20.0)}秒)")
         firework(g.player.location, org.bukkit.Color.LIME)
         g.player.gameMode = GameMode.SPECTATOR

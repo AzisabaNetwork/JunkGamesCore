@@ -72,6 +72,8 @@ class PinPull(c: MatchContext) : Match(c) {
         val pulled = IntArray(3)
         var water = 0
         var saved = false
+        var rescues = 0
+        var spent = 0
         var lockedUntil = 0
         var king: Villager? = null
     }
@@ -81,6 +83,7 @@ class PinPull(c: MatchContext) : Match(c) {
     private var round = 0
     private var until = 0
     private var breakTime = false
+    private var began = 0
 
     init {
         freeze = 3
@@ -112,6 +115,7 @@ class PinPull(c: MatchContext) : Match(c) {
         breakTime = false
         puzzle = PinPuzzle.random(minOf(7, 3 + round / 2))
         until = ticks + 45 * 20
+        began = ticks
         boards.values.forEach { reset(it) }
         title("<yellow>第${round}問", "<white>王様を助けろ!", 0, 25)
     }
@@ -164,6 +168,8 @@ class PinPull(c: MatchContext) : Match(c) {
         when (thing) {
             PinPuzzle.Thing.GOLD -> {
                 b.saved = true
+                b.spent += ticks - began
+                if (++b.rescues == ROUNDS) submit(b.gamer, b.spent * 50L)
                 val rank = boards.values.count { it.saved }
                 b.gamer.point(maxOf(1, 6 - rank), "救出成功!")
                 tell("<yellow>${b.gamer.name}</yellow> <gray>が王様を救出! (${rank}番目)")

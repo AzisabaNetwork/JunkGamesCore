@@ -33,7 +33,13 @@ class GameSpec(
     /** Rules, one MiniMessage line each. Shown in the selection screen and when joining. */
     vararg val rules: String,
     val create: (MatchContext) -> Match,
-)
+) {
+    /** Null where personal bests make no sense. */
+    var record: Record? = null
+        private set
+
+    infix fun best(record: Record) = apply { this.record = record }
+}
 
 /** Handed to a [Match] by the framework; games only pass it through. */
 class MatchContext(val plugin: Arcade, val entry: ArcadeGame, val world: World)
@@ -150,6 +156,7 @@ class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val pr
     override val category: String = spec.category
     override val lore: List<Component>
         get() = spec.rules.map { mm("<gray>$it") } + mm("<dark_gray>${if (spec.min == spec.max) "${spec.min}" else "${spec.min}〜${spec.max}"}人") +
+            listOfNotNull(spec.record?.let { r -> plugin.stats.champion(spec)?.let { (name, value) -> mm("<gold>サーバー記録 <white>${r.show(value)} <gray>($name)") } }) +
             listOfNotNull(matches.firstOrNull { it.state == MatchState.WAITING }?.let { mm("<yellow>参加者募集中! ${it.gamers.size}/${spec.max}") })
     override val stack: ItemStack
         get() = item(favicon).apply {
@@ -189,7 +196,7 @@ class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val pr
     override fun broadcast(message: Component) = players.forEach { it.sendMessage(message) }
 }
 
-/** Wins and plays, `stats.yml`. */
+/** Wins, plays and personal bests, `stats.yml`. */
 class Stats(private val plugin: Arcade) {
     private val file = plugin.dataFolder.resolve("stats.yml")
     private val yaml = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file)
@@ -209,11 +216,34 @@ class Stats(private val plugin: Arcade) {
         yaml.getString("$id.name", "?")!! to games.sumOf { yaml.getInt("$id.$it.wins") }
     }.filter { it.second > 0 }.sortedByDescending { it.second }.take(10)
 
-    fun save() = yaml.save(file)
+    fun best(id: UUID, game: String): Long? = if (yaml.contains("$id.$game.best")) yaml.getLong("$id.$game.best") else null
 
-    /** Serializes here, writes on another thread. */
+    /** The best of the server by game id, kept so that nobody has to search for it. */
+    private val champions = HashMap<String, Pair<String, Long>?>()
+
+    fun champion(spec: GameSpec): Pair<String, Long>? = champions.getOrPut(spec.id) { bests(spec).firstOrNull() }
+
+    /** Names and personal bests, best first. */
+    fun bests(spec: GameSpec): List<Pair<String, Long>> {
+        val record = spec.record ?: return emptyList()
+        val all = yaml.getKeys(false).filter { yaml.contains("$it.${spec.id}.best") }.map { yaml.getString("$it.name", "?")!! to yaml.getLong("$it.${spec.id}.best") }
+        return if (record.lowest) all.sortedBy { it.second } else all.sortedByDescending { it.second }
+    }
+
+    fun setBest(id: UUID, name: String, spec: GameSpec, value: Long) {
+        yaml["$id.name"] = name
+        yaml["$id.${spec.id}.best"] = value
+        champions.remove(spec.id)
+    }
+
+    fun save() = synchronized(file) { yaml.save(file) }
+
+    @Volatile
+    private var latest = ""
+
+    /** Serializes here, writes on another thread; always the latest state, in whatever order the writes run. */
     fun saveAsync() {
-        val text = yaml.saveToString()
-        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable { synchronized(file) { file.writeText(text) } })
+        latest = yaml.saveToString()
+        plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable { synchronized(file) { file.writeText(latest) } })
     }
 }

@@ -474,6 +474,8 @@ class ZombieWaves(c: MatchContext) : Match(c) {
         p.effect(PotionEffectType.NIGHT_VISION, -1)
     }
 
+    override fun recordOf(g: Gamer) = wave.toLong().takeIf { it > 0 }
+
     private fun startWave() {
         wave++
         title("<dark_green>ウェーブ $wave", if (wave % 5 == 0) "<red>ボス出現!" else "", 5, 40)
