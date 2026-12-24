@@ -9,7 +9,7 @@ depend: [ JunkGamesCore ]
 commands:
   arcade:
     description: ミニゲーム詰め合わせの一覧・戦績・管理
-    usage: /<command> [list|stats|best|top|start|stop]
+    usage: /<command> [list|stats|best|top|start|stop|feedback]
     permission: junkarcade.play
 permissions:
   junkarcade.play:

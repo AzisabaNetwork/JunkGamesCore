@@ -159,6 +159,7 @@
 | `/arcade best [ゲーム]` | `junkarcade.play` | 自己ベストの一覧。ゲームを書くと記録ランキング |
 | `/arcade top [ゲーム]` | `junkarcade.play` | 勝利数ランキング |
 | `/arcade start [ゲーム]` | `junkarcade.admin` | 人数が足りなくても待機中の試合を始める |
+| `/arcade feedback` | `junkarcade.admin` | 試合後の👍👎の集計。評判のいい順に並ぶ |
 | `/arcade stop [ゲーム]` | `junkarcade.admin` | 試合を中止する |
 
 ## 設定

@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.arcade
 import io.papermc.paper.event.player.AsyncChatEvent
 import io.papermc.paper.scoreboard.numbers.NumberFormat
 import net.azisaba.jg.sdk.JunkGamesSdk
+import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.title.Title
 import org.bukkit.Bukkit
 import org.bukkit.Color
@@ -445,6 +446,7 @@ abstract class Match(private val context: MatchContext) {
         if (spec.record != null) gamers.values.forEach { g -> guard { recordOf(g)?.let { submit(g, it) } } }
         gamers.values.sortedByDescending { it.score }.filter { it.score > 0 }.take(3).forEachIndexed { i, g -> tell("<yellow>${i + 1}位</yellow> ${g.name} <gray>${g.score}点") }
         tell("<click:run_command:'/${spec.id}'><green>[もう一度遊ぶ]</green></click>  <click:run_command:'/jg'><aqua>[ほかのゲーム]</aqua></click>" + if (spec.record == null) "" else "  <click:run_command:'/arcade best ${spec.id}'><gold>[記録ランキング]</gold></click>")
+        askForRating()
         sound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f)
         repeat(4) { i -> later(i * 20 + 1) { winners.forEach { g -> if (g.id in gamers) firework(g.player.location, Color.YELLOW) } } }
     }
@@ -485,6 +487,20 @@ abstract class Match(private val context: MatchContext) {
             g.player.showTitle(titleOf("", "<gold><bold>★ 自己ベスト更新中! ★", 0, 30))
             g.player.playSound(g.player.location, Sound.BLOCK_NOTE_BLOCK_BELL, 1f, 1.6f)
         }
+    }
+
+    /** One click at the end tells which games are worth keeping; see `/arcade feedback`. */
+    private fun askForRating() {
+        fun vote(face: String, value: Int) = mm(face).clickEvent(
+            ClickEvent.callback { audience ->
+                val p = audience as? Player ?: return@callback
+                plugin.stats.rate(p.uniqueId, spec.id, value)
+                plugin.stats.saveAsync()
+                p.sendMessage(mm("<gray>ありがとうございます! 「${spec.title}」の評価を受け取りました"))
+            },
+        )
+        val question = mm("<gray>このゲームはどうでしたか？ ").append(vote("<green>[👍 おもしろい]", 1)).append(mm(" ")).append(vote("<red>[👎 いまいち]", -1))
+        world.players.forEach { it.sendMessage(question) }
     }
 
     fun close() {

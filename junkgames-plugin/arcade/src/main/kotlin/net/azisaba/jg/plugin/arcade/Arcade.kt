@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.arcade
 import net.azisaba.jg.sdk.IJunkGame
 import net.azisaba.jg.sdk.IJunkGameCommand
 import net.azisaba.jg.sdk.JunkGamesSdk
+import net.azisaba.jg.sdk.Leaderboard
 import net.azisaba.jg.sdk.event.JunkGameEvent
 import net.azisaba.jg.sdk.event.JunkGameListener
 import net.azisaba.jg.sdk.event.PlayerChatEvent
@@ -74,6 +75,8 @@ class Arcade : JavaPlugin() {
             ArcadeGame(this, spec, 200 + i)
         }
         games.forEach { JunkGamesSdk.get().register(it) }
+        JunkGamesSdk.get().addLeaderboard(Leaderboard(this, "arcade_wins", mm("<yellow>通算勝利数")) { stats.winners() })
+        for (g in games) g.spec.record?.let { JunkGamesSdk.get().addLeaderboard(Leaderboard(this, g.spec.id, mm("<yellow>${g.spec.title}")) { stats.bests(g.spec) }) }
         server.pluginManager.registerEvents(ArcadeListener(this), this)
         val command = ArcadeCommand(this)
         getCommand("arcade")!!.apply {
@@ -172,6 +175,11 @@ class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val pr
     override val listeners: List<JunkGameListener> get() = emptyList()
     override val commands: MutableList<IJunkGameCommand> = CopyOnWriteArrayList()
 
+    override val waitingPlayers: Int get() = matches.filter { it.state == MatchState.WAITING }.sumOf { it.gamers.size }
+
+    override fun about(player: Player): List<Component> =
+        listOfNotNull(spec.record?.let { r -> plugin.stats.best(player.uniqueId, spec.id)?.let { mm("<yellow>自己ベスト <white>${r.show(it)}") } })
+
     /** Still taking part: the eliminated and those looking at the results may join another match. */
     override fun isPlayer(player: Player): Boolean {
         val match = matches.firstOrNull { player.uniqueId in it.gamers } ?: return false
@@ -205,6 +213,7 @@ class Stats(private val plugin: Arcade) {
         yaml["$id.name"] = name
         yaml["$id.$game.plays"] = plays(id, game) + 1
         if (won) yaml["$id.$game.wins"] = wins(id, game) + 1
+        places.remove("")
     }
 
     fun plays(id: UUID, game: String) = yaml.getInt("$id.$game.plays")
@@ -221,19 +230,41 @@ class Stats(private val plugin: Arcade) {
     /** The best of the server by game id, kept so that nobody has to search for it. */
     private val champions = HashMap<String, Pair<String, Long>?>()
 
-    fun champion(spec: GameSpec): Pair<String, Long>? = champions.getOrPut(spec.id) { bests(spec).firstOrNull() }
+    fun champion(spec: GameSpec): Pair<String, Long>? = champions.getOrPut(spec.id) { ranked(spec).firstOrNull()?.let { (_, name, value) -> name to value } }
 
-    /** Names and personal bests, best first. */
-    fun bests(spec: GameSpec): List<Pair<String, Long>> {
+    /** For the leaderboards of the hub, kept until the next best. */
+    private val places = HashMap<String, List<Leaderboard.Place>>()
+
+    fun bests(spec: GameSpec): List<Leaderboard.Place> = places.getOrPut(spec.id) {
+        ranked(spec).take(10).map { (id, name, value) -> Leaderboard.Place(UUID.fromString(id), name, mm("<aqua>${spec.record!!.show(value)}")) }
+    }
+
+    fun winners(): List<Leaderboard.Place> = places.getOrPut("") {
+        yaml.getKeys(false).map { id -> id to yaml.getConfigurationSection(id)!!.getKeys(false).sumOf { yaml.getInt("$id.$it.wins") } }
+            .filter { it.second > 0 }.sortedByDescending { it.second }.take(10)
+            .map { (id, wins) -> Leaderboard.Place(UUID.fromString(id), yaml.getString("$id.name", "?")!!, mm("<aqua>${wins}勝")) }
+    }
+
+    /** What players think of a game: 1 or -1, one vote each. */
+    fun rate(id: UUID, game: String, vote: Int) {
+        yaml["$id.$game.vote"] = vote
+    }
+
+    /** Good and bad votes of a game. */
+    fun ratings(game: String): Pair<Int, Int> = yaml.getKeys(false).map { yaml.getInt("$it.$game.vote") }.let { all -> all.count { it > 0 } to all.count { it < 0 } }
+
+    /** Ids, names and personal bests, best first. */
+    fun ranked(spec: GameSpec): List<Triple<String, String, Long>> {
         val record = spec.record ?: return emptyList()
-        val all = yaml.getKeys(false).filter { yaml.contains("$it.${spec.id}.best") }.map { yaml.getString("$it.name", "?")!! to yaml.getLong("$it.${spec.id}.best") }
-        return if (record.lowest) all.sortedBy { it.second } else all.sortedByDescending { it.second }
+        val all = yaml.getKeys(false).filter { yaml.contains("$it.${spec.id}.best") }.map { Triple(it, yaml.getString("$it.name", "?")!!, yaml.getLong("$it.${spec.id}.best")) }
+        return if (record.lowest) all.sortedBy { it.third } else all.sortedByDescending { it.third }
     }
 
     fun setBest(id: UUID, name: String, spec: GameSpec, value: Long) {
         yaml["$id.name"] = name
         yaml["$id.${spec.id}.best"] = value
         champions.remove(spec.id)
+        places.remove(spec.id)
     }
 
     fun save() = synchronized(file) { yaml.save(file) }
