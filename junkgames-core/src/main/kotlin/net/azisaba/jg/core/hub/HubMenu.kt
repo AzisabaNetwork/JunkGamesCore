@@ -27,6 +27,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import java.text.Normalizer
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The menu of the server, made of dialogs: games by category with search and details, parties and
@@ -47,7 +48,7 @@ class HubMenu(private val hub: Hub) : Listener {
         val action = view.getText("a") ?: return
         val value = view.getText("v").orEmpty()
         val query = view.getText("q").orEmpty()
-        p.scheduler.run(hub.core.plugin, { click(p, action, value, query) }, null)
+        p.scheduler.run(hub.core.plugin, { hub.global { click(p, action, value, query) } }, null)
     }
 
     private fun click(p: Player, action: String, value: String, query: String) {
@@ -143,7 +144,7 @@ class HubMenu(private val hub: Hub) : Listener {
     // ---------------------------------------------------------------- guide
 
     /** Players with a guide on the screen. */
-    private val reading = HashSet<UUID>()
+    private val reading: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
     fun isReading(p: Player) = p.uniqueId in reading
 

@@ -157,6 +157,9 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
         }, null, 15)
     }
 
+    /** Runs [task] where state shared by all worlds may be changed. */
+    fun global(task: () -> Unit) = core.capabilities.execution.runGlobal(core.plugin, task)
+
     /** Whether [player] is in the middle of a game and must not be pulled out of it. */
     fun isBusy(player: Player): Boolean =
         core.instances.byPlayer(player.uniqueId) != null || getJunkGame(player)?.isPlayer(player) == true

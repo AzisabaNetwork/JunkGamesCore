@@ -37,6 +37,7 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scheduler.BukkitTask
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -62,7 +63,7 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
     private var board = -1
     private var task: BukkitTask? = null
     private var ticks = 0
-    private val lastTalk = HashMap<UUID, Int>()
+    private val lastTalk = ConcurrentHashMap<UUID, Int>()
 
     // ---------------------------------------------------------------- blocks
 

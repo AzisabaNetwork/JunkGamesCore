@@ -63,7 +63,7 @@ net.azisaba.jg
 | P2〜P4 | 定義リポジトリ、Web エディタ、テストプレイ、版管理 | まだ。コア側の受け口だけある |
 | P5 | アドオン API | 済み（`junkgames-api`） |
 | P6 | Provider と Paper 用の実装 | 済み。Multiverse・FAWE・PacketEvents 用の Provider はまだ |
-| P7 | ChiyoMixin の Native Provider | フォーク側の作業 |
+| P7 | ChiyoMixin の Native Provider | `execution` は済み。ほかの能力はまだ |
 | P8〜P9 | AI 生成 | まだ |
 
 ## 導入
@@ -300,16 +300,18 @@ class MyAddon : JavaPlugin() {
 
 | 能力 | 入っている Provider | メモ |
 |---|---|---|
-| `execution` | `paper`、`folia` | ChiyoMixin の Native Provider があれば、試合ごとに別スレッドで動く |
+| `execution` | `native`、`folia`、`paper` | `native` は ChiyoMixin 用。試合ごとに別スレッドで動く |
 | `world` | `paper` | 26.x のワールドフォルダ構成に対応 |
 | `structure` | `paper` | `.nbt` のみ。`.schem` には FAWE か WorldEdit の Provider が要る |
 | `view` | `paper` | プレイヤーごとの発光には PacketEvents か Native の Provider が要る |
 
 ### ChiyoMixin で動かすとき
 
-フォーク側で `junkgames-platform-api` に依存して `ExecutionProvider` を実装し（`name = "native"`、`threading = PER_WORLD_PARALLEL`）、起動時に `ServicesManager` に登録します。`scheduleWorldTick` はそのワールドのスレッドで毎 tick 呼ばれるフック、`handoff` は相手のワールドの次の tick で処理を動かすためのものです。
+設定はいりません。ChiyoMixin の上で起動すると `execution` に `native` が選ばれ、ブロック製ゲームの試合が**ワールドごとのスレッドで並列に**動きます。中身は、ChiyoMixin の `WorldTickScheduler`（tick フックと handoff）を使う Provider です。
 
-あわせて `chiyomixin.yml` で、コアのリスナーをイベントロックの対象から外してください。
+SDK で作ったゲーム（JunkArcade や Parkour など）の進行は、ChiyoMixin の上でもメインスレッドで動きます。
+
+`chiyomixin.yml` に次のように書くと、コアのリスナーがイベントロックを待たなくなり、試合が多いときに有利です。書かなくても動きます。
 
 ```yaml
 thread-safety:
@@ -318,7 +320,7 @@ thread-safety:
       - JunkGamesCore
 ```
 
-Native Provider がない状態の ChiyoMixin でも、警告を出したうえでメインスレッドで動きます。
+このため、コアのリスナーは複数のワールドのスレッドから同時に呼ばれることがあります。コアに手を入れるときは、共有する状態を並行コレクションに置くか、`runGlobal`（メインスレッド）で変更してください。`Bukkit.isPrimaryThread()` はワールドのスレッドでも `true` になるので、メインスレッドかどうかの判定には使えません。
 
 ## 開発
 

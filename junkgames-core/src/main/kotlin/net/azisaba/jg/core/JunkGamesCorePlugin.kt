@@ -36,6 +36,7 @@ import net.azisaba.jg.core.listener.ArenaListener
 import net.azisaba.jg.core.map.MapEditor
 import net.azisaba.jg.core.provider.CapabilityRegistry
 import net.azisaba.jg.core.provider.paper.FoliaExecutionProvider
+import net.azisaba.jg.core.provider.chiyomixin.ChiyoMixinExecutionProvider
 import net.azisaba.jg.core.provider.paper.PaperExecutionProvider
 import net.azisaba.jg.core.provider.paper.PaperStructureProvider
 import net.azisaba.jg.core.provider.paper.PaperViewProvider
@@ -75,6 +76,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
     private lateinit var restart: RestartScheduler
     private lateinit var gcWatchdog: GcWatchdog
     private var pauseMenuLinks: PauseMenuLinks? = null
+    private val chiyoMixinExecution by lazy { ChiyoMixinExecutionProvider() }
     private val reloadPending = AtomicBoolean(false)
     @Volatile private var started = false
 
@@ -190,7 +192,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
         capabilities.select(
             yml,
             listOf(
-                PaperExecutionProvider(), FoliaExecutionProvider(),
+                chiyoMixinExecution, PaperExecutionProvider(), FoliaExecutionProvider(),
                 PaperWorldProvider(
                     this, dataFolder.toPath().resolve("templates"), dataFolder.toPath().resolve("schematics"),
                     { r -> outbox.io.execute(r) }, exec, structure, settings.allowPersistentWorldCreate,
@@ -203,7 +205,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
         val chiyoMixin = runCatching { Class.forName("world.chiyomixin.thread.ConcurrentTaskHandler") }.isSuccess
         if (chiyoMixin && capabilities.execution.threading != ThreadingModel.PER_WORLD_PARALLEL) {
             logger.warning(
-                "ChiyoMixin を検出しましたが、PER_WORLD_PARALLEL の execution Provider（Native Provider）が登録されていません。" +
+                "ChiyoMixin を検出しましたが、PER_WORLD_PARALLEL の execution Provider を使えません（${chiyoMixinExecution.health().message}、providers.yml の順番も確認してください）。" +
                     "インスタンスはメインスレッドのスケジューラで動作します（並列化されません）",
             )
         }
