@@ -2,6 +2,7 @@ package net.azisaba.jg.sdk
 
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
+import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
@@ -38,6 +39,15 @@ interface JunkGamesSdk {
     /** Shows [board] in the ranking menu and, in turn with others, on the podium of the lobby. */
     fun addLeaderboard(board: Leaderboard)
 
+    /** Shows the pages of [IJunkGame.guide]. */
+    fun openGuide(player: Player, game: IJunkGame)
+
+    /** Whether [player] is still turning the pages, so that a match can wait a moment. */
+    fun isReadingGuide(player: Player): Boolean
+
+    /** Takes the guide (or any other dialog) off the screen, because the match starts now. */
+    fun closeGuide(player: Player)
+
     companion object {
         @Volatile
         private var instance: JunkGamesSdk? = null
@@ -64,3 +74,6 @@ class Leaderboard(val owner: Plugin, val id: String, val title: Component, val t
     /** @property value what they reached, ready to be shown */
     class Place(val id: UUID, val name: String, val value: Component)
 }
+
+/** One page of a guide: a picture, a few big words, and a sentence or two. */
+class GuidePage(val icon: Material, val heading: Component, val text: Component)

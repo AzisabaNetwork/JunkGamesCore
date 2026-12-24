@@ -1,5 +1,6 @@
 package net.azisaba.jg.plugin.arcade
 
+import net.azisaba.jg.sdk.GuidePage
 import net.azisaba.jg.sdk.IJunkGame
 import net.azisaba.jg.sdk.IJunkGameCommand
 import net.azisaba.jg.sdk.JunkGamesSdk
@@ -176,6 +177,8 @@ class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val pr
     override val commands: MutableList<IJunkGameCommand> = CopyOnWriteArrayList()
 
     override val waitingPlayers: Int get() = matches.filter { it.state == MatchState.WAITING }.sumOf { it.gamers.size }
+
+    override val guide: List<GuidePage> get() = Guides.of(spec.id)
 
     override fun about(player: Player): List<Component> =
         listOfNotNull(spec.record?.let { r -> plugin.stats.best(player.uniqueId, spec.id)?.let { mm("<yellow>自己ベスト <white>${r.show(it)}") } })

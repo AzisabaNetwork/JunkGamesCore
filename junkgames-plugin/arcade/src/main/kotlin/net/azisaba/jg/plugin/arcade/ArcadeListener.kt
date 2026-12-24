@@ -100,7 +100,11 @@ class ArcadeListener(private val plugin: Arcade) : Listener {
         val right = e.action == Action.RIGHT_CLICK_AIR || e.action == Action.RIGHT_CLICK_BLOCK
         if (m.state != MatchState.PLAYING || g == null || !g.alive || g.respawning) {
             e.isCancelled = true
-            if (right && g != null && m.state == MatchState.WAITING && e.item?.type == Material.RED_BED) m.leave(e.player)
+            if (right && g != null && m.state == MatchState.WAITING) when (e.item?.type) {
+                Material.RED_BED -> m.leave(e.player)
+                Material.KNOWLEDGE_BOOK -> m.openGuide(e.player)
+                else -> {}
+            }
             return
         }
         if (!m.useBlocks && (e.action == Action.RIGHT_CLICK_BLOCK || e.action == Action.PHYSICAL)) e.setUseInteractedBlock(Event.Result.DENY)

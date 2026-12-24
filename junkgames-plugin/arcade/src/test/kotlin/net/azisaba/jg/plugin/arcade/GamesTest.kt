@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.arcade
 import net.azisaba.jg.plugin.arcade.games.GateOp
 import net.azisaba.jg.plugin.arcade.games.GateOp.Kind
 import net.azisaba.jg.plugin.arcade.games.PinPuzzle
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -66,5 +67,21 @@ class GamesTest {
         assertTrue(!Record.time().better(1000, 1000))
         assertEquals("9.05秒", Record.duration(9050))
         assertEquals("1分05.50秒", Record.duration(65_500))
+    }
+
+    /** Every game explains itself in four pages or more, short enough for the three lines of a page. */
+    @Test
+    fun `every game has a guide`() {
+        val plain = PlainTextComponentSerializer.plainText()
+        GAMES.forEach { game ->
+            val pages = Guides.of(game.id)
+            assertTrue(pages.size in 4..6, "${game.id}: ${pages.size}")
+            pages.forEach {
+                assertTrue(plain.serialize(it.heading).length in 2..20, "${game.id}: ${plain.serialize(it.heading)}")
+                val text = plain.serialize(it.text)
+                assertTrue(text.length in 5..96, "${game.id}: $text")
+                assertTrue('<' !in text, "${game.id}: broken tag in $text")
+            }
+        }
     }
 }

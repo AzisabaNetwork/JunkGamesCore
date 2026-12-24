@@ -174,6 +174,9 @@ abstract class Match(private val context: MatchContext) {
     var started = 0
         private set
     private var countdown = -1
+
+    /** Seconds the start is still put off for players who read the guide. */
+    private var patience = 30
     private val tasks = ArrayList<Task>()
     private var age = 0
     private var endAge = 0
@@ -206,6 +209,7 @@ abstract class Match(private val context: MatchContext) {
         gamers[p.uniqueId] = Gamer(p.uniqueId, p.name)
         Snapshots.reset(p, GameMode.ADVENTURE)
         p.teleport(at(0.5, LOBBY_Y.toDouble(), 0.5))
+        p.inventory.setItem(0, item(Material.KNOWLEDGE_BOOK, GUIDE_ITEM))
         p.inventory.setItem(8, item(Material.RED_BED, LEAVE_ITEM))
         p.sendMessage(mm("<gold><bold>${spec.title}"))
         spec.rules.forEach { p.sendMessage(mm("<gray>・$it")) }
@@ -214,6 +218,8 @@ abstract class Match(private val context: MatchContext) {
         if (gamers.size == spec.min) countdown = plugin.config.getInt("countdown-seconds", 20)
         if (gamers.size == spec.max) countdown = minOf(countdown, plugin.config.getInt("full-countdown-seconds", 5))
     }
+
+    internal fun openGuide(p: Player) = JunkGamesSdk.get().openGuide(p, context.entry)
 
     /** `/leave`, the bed item, disconnecting or leaving the world by other means. */
     fun leave(p: Player, toLobby: Boolean = true) {
@@ -248,7 +254,10 @@ abstract class Match(private val context: MatchContext) {
 
     /** `/arcade start` */
     fun forceStart() {
-        if (state == MatchState.WAITING && gamers.isNotEmpty()) countdown = 0
+        if (state == MatchState.WAITING && gamers.isNotEmpty()) {
+            countdown = 0
+            patience = 0
+        }
     }
 
     // ---------------------------------------------------------------- playing
@@ -271,6 +280,10 @@ abstract class Match(private val context: MatchContext) {
     private fun waitingSecond() {
         gamers.values.forEach { if (it.player.y < LOBBY_Y - 5) it.player.teleport(at(0.5, LOBBY_Y.toDouble(), 0.5)) }
         if (countdown < 0) return bar("<yellow>参加者を待っています <white>${gamers.size}/${spec.min}人")
+        if (countdown <= 5 && patience > 0 && gamers.values.any { JunkGamesSdk.get().isReadingGuide(it.player) }) {
+            patience--
+            return bar("<aqua>遊び方を読んでいる人を待っています…")
+        }
         if (countdown == 0) return start()
         if (countdown <= 5 || countdown % 10 == 0) {
             title("<yellow>$countdown", "", 0, 21)
@@ -288,6 +301,7 @@ abstract class Match(private val context: MatchContext) {
         if (sides.isNotEmpty()) list.forEachIndexed { i, g -> g.team = sides[i % sides.size] }
         list.forEachIndexed { i, g ->
             val p = g.player
+            JunkGamesSdk.get().closeGuide(p)
             Snapshots.reset(p, mode)
             p.teleport(spawn(g, i, list.size))
             guard { kit(p, g) }
@@ -604,6 +618,7 @@ abstract class Match(private val context: MatchContext) {
 
     companion object {
         const val LOBBY_Y = 200
+        const val GUIDE_ITEM = "<yellow>遊び方を見る <gray>(右クリック)"
         const val LEAVE_ITEM = "<red>退出する <gray>(右クリック)"
     }
 }

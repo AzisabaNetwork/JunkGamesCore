@@ -68,6 +68,12 @@ interface IJunkGame {
     /** Extra lines about the game for [player] (personal best …), shown before joining. */
     fun about(player: Player): List<Component> = emptyList()
 
+    /**
+     * How to play, page by page. Shown by itself when a player enters the game for the first time,
+     * and from the menu. One thought per page; four or five pages are enough.
+     */
+    val guide: List<GuidePage> get() = emptyList()
+
     fun call(event: JunkGameEvent)
 
     operator fun contains(world: World): Boolean

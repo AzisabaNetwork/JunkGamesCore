@@ -25,6 +25,9 @@ lobby:
 # The game selection screen: dialog (search, categories, details) or chest (the classic inventory).
 menu: dialog
 
+# Show how a game is played, page by page, when a player enters it for the first time.
+guide-on-first-join: true
+
 # Teleport players to the lobby spawn when they join the server (0.x behaviour).
 teleport-to-lobby-on-join: true
 

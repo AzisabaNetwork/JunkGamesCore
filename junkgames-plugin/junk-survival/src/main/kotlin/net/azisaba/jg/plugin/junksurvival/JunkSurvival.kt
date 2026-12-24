@@ -9,6 +9,7 @@ import org.bukkit.Sound
 import org.bukkit.World
 import org.bukkit.WorldCreator
 import org.bukkit.entity.Player
+import net.azisaba.jg.sdk.GuidePage
 import net.azisaba.jg.sdk.JunkGame
 import org.bukkit.Material
 import org.bukkit.potion.PotionEffect
@@ -31,6 +32,13 @@ class JunkSurvival : JunkGame() {
         Component.text("ワールドボーダーを広げて生き延びよう", NamedTextColor.GRAY),
     )
     override val priority: Int = 100
+    override val guide: List<GuidePage> = listOf(
+        GuidePage(Material.GRASS_BLOCK, Component.text("壊すと何かが出る"), Component.text("ブロックを壊すと、ランダムなアイテムがどっさり出てきます。何が出るかは運次第です。")),
+        GuidePage(Material.PAPER, Component.text("世界を広げよう"), Component.text("紙のアイテム「ワールドボーダー拡張」を左クリックすると、みんなの行ける範囲が広がります。")),
+        GuidePage(Material.TNT, Component.text("特殊アイテムに注意"), Component.text("どかーんは大爆発、びよーんは空へ、みちづれは誰かを倒します。使うのは自己責任で。")),
+        GuidePage(Material.ENCHANTED_BOOK, Component.text("空に向かって右クリック"), Component.text("持っているアイテムに、とんでもないエンチャントが付くことがあります。")),
+        GuidePage(Material.SKELETON_SKULL, Component.text("死ぬと世界が縮む"), Component.text("誰かが死ぬたびにボーダーが縮み、ジャイアントが出ます。難易度はチャットのボタンで変えられます。")),
+    )
 
     /** Connect: to the spawn of the first survival world. */
     override fun onJunkGameCommand(player: Player) {

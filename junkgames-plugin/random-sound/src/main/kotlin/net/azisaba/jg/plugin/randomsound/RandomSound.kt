@@ -1,5 +1,6 @@
 package net.azisaba.jg.plugin.randomsound
 
+import net.azisaba.jg.sdk.GuidePage
 import net.azisaba.jg.sdk.JunkGame
 import net.azisaba.jg.sdk.event.JunkGameHandler
 import net.azisaba.jg.sdk.event.JunkGameListener
@@ -41,6 +42,12 @@ class RandomSound : JunkGame(), Listener {
     override val category: String = "その他"
     override val lore: List<Component> = listOf(Component.text("棒を振るとランダムな音が鳴る。それだけ", NamedTextColor.GRAY))
     override val priority: Int = 900
+    override val guide: List<GuidePage> = listOf(
+        GuidePage(Material.NOTE_BLOCK, Component.text("ようこそリズムワールドへ"), Component.text("音を鳴らすだけの場所です。目的も勝ち負けもありません。")),
+        GuidePage(Material.STICK, Component.text("棒を振ろう"), Component.text("もらった棒を左クリックで振ると、ランダムな音が鳴ります。")),
+        GuidePage(Material.NAME_TAG, Component.text("音の名前が出る"), Component.text("鳴った音の名前が、画面の下に出ます。")),
+        GuidePage(Material.JUKEBOX, Component.text("それだけ"), Component.text("本当にそれだけです。友だちと合奏してみましょう。")),
+    )
 
     private lateinit var sounds: List<Sound>
     private lateinit var rhythmWorld: String

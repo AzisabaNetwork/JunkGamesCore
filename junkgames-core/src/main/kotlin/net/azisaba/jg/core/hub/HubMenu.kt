@@ -16,10 +16,12 @@ import net.kyori.adventure.nbt.api.BinaryTagHolder
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.`object`.ObjectContents
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
+import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -49,12 +51,19 @@ class HubMenu(private val hub: Hub) : Listener {
     }
 
     private fun click(p: Player, action: String, value: String, query: String) {
+        if (action != "guide") reading -= p.uniqueId
         when (action) {
             "home" -> home(p)
             "category" -> category(p, value)
             "search" -> search(p, query)
             "game" -> hub.entries().firstOrNull { it.id == value }?.let { game(p, it) } ?: home(p)
             "join" -> close(p) { hub.entries().firstOrNull { it.id == value }?.connect?.invoke(p) }
+            "guide" -> {
+                val entry = hub.entries().firstOrNull { it.id == value.substringBefore(':') } ?: return
+                p.playSound(p.location, Sound.ITEM_BOOK_PAGE_TURN, 0.8f, 1.1f)
+                guide(p, entry, value.substringAfter(':').toIntOrNull() ?: 0)
+            }
+            "done" -> close(p) { p.playSound(p.location, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.4f) }
             "random" -> close(p) {
                 // where somebody is already waiting, if possible
                 val free = hub.entries().filterNot { it.isPlaying(p) }
@@ -126,8 +135,63 @@ class HubMenu(private val hub: Hub) : Listener {
             if (e.isPlaying(p)) button(mm.deserialize("<gray>参加中です"), "home")
             else button(mm.deserialize("<green><bold>参加する" + if (party != null && party.leader == p.uniqueId) " <gray>(パーティー ${party.members.size}人で)" else ""), "join", e.id),
         )
+        if (e.guide.isNotEmpty()) buttons += button(mm.deserialize("<yellow>遊び方を見る"), "guide", "${e.id}:0")
         hub.leaderboards.firstOrNull { it.id == e.id }?.let { buttons += button(mm.deserialize("<gold>記録ランキング"), "ranking", it.id) }
         show(p, text(e.name), listOf(icon, DialogBody.plainMessage(mm.deserialize(waiting), WIDTH)), buttons, back = "category" to e.categories.first(), columns = 1)
+    }
+
+    // ---------------------------------------------------------------- guide
+
+    /** Players with a guide on the screen. */
+    private val reading = HashSet<UUID>()
+
+    fun isReading(p: Player) = p.uniqueId in reading
+
+    fun forget(p: Player) {
+        reading -= p.uniqueId
+    }
+
+    fun dismiss(p: Player) {
+        forget(p)
+        p.closeDialog()
+    }
+
+    /**
+     * One page of a game's guide, like the first start of an app: a picture, a heading, a sentence, and
+     * dots for where one is. The buttons stay in the same place on every page, so that one can click through.
+     */
+    fun guide(p: Player, e: Hub.Entry, number: Int) {
+        val pages = e.guide.ifEmpty { return }
+        val i = number.coerceIn(pages.indices)
+        val page = pages[i]
+        val dots = pages.indices.joinToString(" ") { if (it == i) "<green>●</green>" else "<dark_gray>●</dark_gray>" }
+        // always the same number of lines, or the buttons would jump
+        val lines = (text(page.text).length + LINE - 1) / LINE
+        val body = Component.text().append(page.text).append(Component.text("\n".repeat(maxOf(0, 3 - lines)))).build()
+        val last = i == pages.lastIndex
+        if (last) hub.markSeen(p, e.id)
+        val inside = e.isPlaying(p)
+        val buttons = listOf(
+            // on the first page it is only there to keep the other one in its place
+            if (i == 0) button(mm.deserialize("<dark_gray>← 前へ"), "guide", "${e.id}:0", width = HALF) else button(mm.deserialize("<white>← 前へ"), "guide", "${e.id}:${i - 1}", width = HALF),
+            when {
+                !last -> button(mm.deserialize("<green>次へ →"), "guide", "${e.id}:${i + 1}", width = HALF)
+                inside -> button(mm.deserialize("<green><bold>はじめる!"), "done", width = HALF)
+                else -> button(mm.deserialize("<green><bold>参加する!"), "join", e.id, width = HALF)
+            },
+        )
+        val base = base("${text(e.name)}の遊び方").body(
+            listOf(
+                DialogBody.item(org.bukkit.inventory.ItemStack(page.icon)).showDecorations(false).showTooltip(false).build(),
+                DialogBody.plainMessage(Component.text().append(page.heading).decorate(TextDecoration.BOLD).color(NamedTextColor.YELLOW).build(), WIDTH),
+                DialogBody.plainMessage(body, WIDTH),
+                DialogBody.plainMessage(mm.deserialize(dots), WIDTH),
+            ),
+        ).build()
+        // Escape does the same as this button
+        val exit = if (inside) button(Component.text(if (last) "閉じる" else "スキップ"), "done") else button(Component.text("戻る"), "game", e.id)
+        reading += p.uniqueId
+        p.showDialog(Dialog.create { it.empty().base(base).type(DialogType.multiAction(buttons, exit, 2)) })
     }
 
     fun party(p: Player) {
@@ -195,8 +259,8 @@ class HubMenu(private val hub: Hub) : Listener {
         p.showDialog(Dialog.create { it.empty().base(base.build()).type(type) })
     }
 
-    private fun button(label: Component, action: String, value: String = "", tip: Component? = null): ActionButton =
-        ActionButton.create(label, tip, BUTTON, DialogAction.customClick(KEY, payload(action, value)))
+    private fun button(label: Component, action: String, value: String = "", tip: Component? = null, width: Int = BUTTON): ActionButton =
+        ActionButton.create(label, tip, width, DialogAction.customClick(KEY, payload(action, value)))
 
     private fun payload(action: String, value: String) = BinaryTagHolder.binaryTagHolder("{a:${quote(action)},v:${quote(value)}}")
     private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -214,5 +278,9 @@ class HubMenu(private val hub: Hub) : Listener {
         val KEY = Key.key("junkgames", "menu")
         private const val WIDTH = 300
         private const val BUTTON = 160
+        private const val HALF = 120
+
+        /** Japanese letters in a line of [WIDTH]. */
+        private const val LINE = 32
     }
 }

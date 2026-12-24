@@ -4,6 +4,7 @@ import net.azisaba.jg.JunkGames
 import net.azisaba.jg.api.runtime.Values
 import net.azisaba.jg.core.Core
 import net.azisaba.jg.core.provider.paper.VoidGenerator
+import net.azisaba.jg.sdk.GuidePage
 import net.azisaba.jg.sdk.IJunkGame
 import net.azisaba.jg.sdk.JunkGamesSdk
 import net.azisaba.jg.sdk.Leaderboard
@@ -15,11 +16,13 @@ import org.bukkit.Bukkit
 import org.bukkit.GameRules
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.World
 import org.bukkit.WorldCreator
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemFlag
 import org.bukkit.inventory.ItemStack
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import org.bukkit.command.Command
 import org.bukkit.command.CommandSender
@@ -124,6 +127,36 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
         leaderboards += board
     }
 
+    override fun openGuide(player: Player, game: IJunkGame) {
+        entries().firstOrNull { it.id == game.getName() }?.let { menu.guide(player, it, 0) }
+    }
+
+    override fun isReadingGuide(player: Player): Boolean = menu.isReading(player)
+
+    override fun closeGuide(player: Player) = menu.dismiss(player)
+
+    private val seenGuides by lazy { NamespacedKey(plugin, "seen_guides") }
+
+    private fun seen(p: Player): List<String> = p.persistentDataContainer.get(seenGuides, PersistentDataType.LIST.strings()).orEmpty()
+
+    /** The guide of the game [id] does not come up by itself any more. */
+    fun markSeen(p: Player, id: String) {
+        val seen = seen(p)
+        if (id !in seen) p.persistentDataContainer.set(seenGuides, PersistentDataType.LIST.strings(), seen + id)
+    }
+
+    /** The first visit to a game starts with its guide. */
+    private fun introduce(player: Player, game: IJunkGame) {
+        if (game.guide.isEmpty() || !plugin.config.getBoolean("guide-on-first-join", true)) return
+        if (game.getName() in seen(player)) return
+        // not before the player has arrived in the world of the game
+        player.scheduler.runDelayed(plugin, {
+            if (!game.isPlayer(player)) return@runDelayed
+            markSeen(player, game.getName())
+            openGuide(player, game)
+        }, null, 15)
+    }
+
     /** Whether [player] is in the middle of a game and must not be pulled out of it. */
     fun isBusy(player: Player): Boolean =
         core.instances.byPlayer(player.uniqueId) != null || getJunkGame(player)?.isPlayer(player) == true
@@ -134,6 +167,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
             return
         }
         game.onJunkGameCommand(player)
+        introduce(player, game)
         parties.follow(player) { connect(it, game) }
     }
 
@@ -148,6 +182,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
         category: String,
         val name: Component,
         val waiting: () -> Int,
+        val guide: List<GuidePage>,
         /** The details page. */
         val about: (Player) -> List<Component>,
         val isPlaying: (Player) -> Boolean,
@@ -170,7 +205,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
             if ((g as? Plugin)?.isEnabled == false) continue
             // like 0.x, the screen runs the game's connect command (so other plugins can hook it)
             out += Entry(
-                g.getName(), g.priority, g.stack, g.favicon, g.category, g.displayName, { g.waitingPlayers }, { p -> g.lore + g.about(p) },
+                g.getName(), g.priority, g.stack, g.favicon, g.category, g.displayName, { g.waitingPlayers }, g.guide, { p -> g.lore + g.about(p) },
                 { g.isPlayer(it) }, { g.players.size },
             ) { p ->
                 p.performCommand("$COMMAND_PREFIX:${g.getName().lowercase()}")
@@ -196,7 +231,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
                 }
             }
             out += Entry(
-                c.id, m.priority, stack, favicon, m.category.ifBlank { "ミニゲーム" }, Component.text(m.displayName, NamedTextColor.GREEN), { 0 }, { stack.lore().orEmpty().drop(2) },
+                c.id, m.priority, stack, favicon, m.category.ifBlank { "ミニゲーム" }, Component.text(m.displayName, NamedTextColor.GREEN), { 0 }, emptyList(), { stack.lore().orEmpty().drop(2) },
                 { p -> core.instances.byPlayer(p.uniqueId)?.compiled?.id == c.id },
                 { core.instances.all().filter { it.compiled.id == c.id }.sumOf { it.players().size } },
                 { p ->
