@@ -121,6 +121,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
         server.pluginManager.registerEvents(HubListener(this, hub), this)
         server.pluginManager.registerEvents(UtilityCommandGuard(this, hub), this)
         server.pluginManager.registerEvents(hub.menu, this)
+        server.pluginManager.registerEvents(hub.skins, this)
         hub.plaza?.let { server.pluginManager.registerEvents(it, this) }
         server.pluginManager.registerEvents(mapEditor, this)
         // commands are declared in plugin.yml

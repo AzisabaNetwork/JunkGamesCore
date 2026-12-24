@@ -45,6 +45,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
     /** The generated lobby, or null on servers with their own one. */
     var plaza: Plaza? = null
         private set
+    val skins by lazy { Skins(plugin) }
     val menu = HubMenu(this)
     val parties = Parties(this)
     val leaderboards = CopyOnWriteArrayList<Leaderboard>()

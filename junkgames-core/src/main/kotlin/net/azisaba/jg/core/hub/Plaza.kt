@@ -61,6 +61,7 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
     private val winners = ArrayList<Pair<Mannequin, TextDisplay>>()
     private var boardSign: TextDisplay? = null
     private var board = -1
+    private var standing: List<Leaderboard.Place> = emptyList()
     private var task: BukkitTask? = null
     private var ticks = 0
     private val lastTalk = ConcurrentHashMap<UUID, Int>()
@@ -181,7 +182,13 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
                 g.sign.text(mm.deserialize("<yellow><bold>${mm.escapeTags(g.category)}</bold>\n<white>${list.size}種類 <green>● ${list.sumOf { it.playerCount() }}人" + (if (waiting > 0) "\n<gold>参加者募集中!" else "") + "\n<gray>クリックで選ぶ"))
             }
         }
-        if (ticks % 60 == 1) nextBoard()
+        if (ticks % 60 == 1) nextBoard() else if (ticks % 5 == 0) dress()
+    }
+
+    /** The figures wear the skins of the players, as soon as those are known. */
+    private fun dress() = winners.zip(standing).forEach { (figure, place) ->
+        val profile = ResolvableProfile.resolvableProfile(hub.skins.of(place.id, place.name))
+        if (figure.first.profile != profile) figure.first.profile = profile
     }
 
     /** The next leaderboard somebody is on; empty places wait for somebody. */
@@ -199,10 +206,11 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
         winners.forEachIndexed { i, (body, sign) ->
             val place = top.getOrNull(i)
             body.isInvisible = place == null
-            if (place != null) body.profile = ResolvableProfile.resolvableProfile().uuid(place.id).name(place.name).build()
             val medal = listOf("<gold>1位", "<gray>2位", "<#cd7f32>3位")[i]
             sign.text(if (place == null) mm.deserialize("$medal\n<dark_gray>空席") else mm.deserialize("$medal\n").append(Component.text(place.name, NamedTextColor.WHITE)).appendNewline().append(place.value))
         }
+        standing = top
+        dress()
         if (top.isNotEmpty()) world.spawnParticle(Particle.HAPPY_VILLAGER, x + 0.5, y + 5.0, z + PODIUM + 0.5, 20, 3.0, 1.0, 0.5)
     }
 

@@ -267,7 +267,7 @@ class HubMenu(private val hub: Hub) : Listener {
     private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     /** The face of a player inside of a text. */
-    private fun head(id: UUID, name: String): Component = Component.`object`(ObjectContents.playerHead().id(id).name(name).build()).color(NamedTextColor.WHITE)
+    private fun head(id: UUID, name: String): Component = Component.`object`(ObjectContents.playerHead(hub.skins.of(id, name))).color(NamedTextColor.WHITE)
 
     private fun esc(s: String) = mm.escapeTags(s)
     private fun text(c: Component) = PlainTextComponentSerializer.plainText().serialize(c)
