@@ -21,6 +21,7 @@ import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerCommandSendEvent
+import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerQuitEvent as BukkitQuitEvent
 import org.bukkit.event.player.PlayerJoinEvent as BukkitJoinEvent
 import org.bukkit.event.server.PluginDisableEvent
@@ -51,6 +52,14 @@ class HubListener(private val core: Core, private val hub: Hub) : Listener {
         hub.menu.forget(e.player)
         hub.parties.leave(e.player, "がサーバーを抜けました")
         hub.getJunkGame(e.player.world)?.call(PlayerQuitEvent(e.player))
+    }
+
+    /** To a bed in the same game, or to the lobby. Games change that as they like, in a later handler. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onRespawn(e: PlayerRespawnEvent) {
+        val game = hub.getJunkGame(e.player.world)
+        val own = (e.isBedSpawn || e.isAnchorSpawn) && game != null && hub.getJunkGame(e.respawnLocation.world) === game
+        if (!own) e.respawnLocation = hub.getSpawn()
     }
 
     @EventHandler

@@ -24,7 +24,8 @@ commands:
     usage: /<command> [game] [map]
     permission: junkgames.play
   leave:
-    description: ミニゲーム・待ち列から退出する
+    aliases: [ spawn ]
+    description: ミニゲーム・待ち列から退出して、ロビーに戻る
     usage: /<command>
     permission: junkgames.play
   party:
