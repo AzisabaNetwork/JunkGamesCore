@@ -473,10 +473,9 @@ class FishTank(c: MatchContext) : Match(c) {
         }
         for (g in active) {
             val p = g.player
-            val middle = p.location.add(0.0, size(g.score) * 0.9, 0.0)
-            val reach = 0.7 + size(g.score) * 0.6
             if (p.noDamageTicks > 0) continue
-            for (f in fish.filter { it.body.location.distance(middle) < reach + size(it.n) * 0.4 }) {
+            val reach = 0.5 + size(g.score) * 0.25
+            for (f in fish.filter { touches(p, it.body, if (it.n > g.score) 0.0 else reach) }) {
                 if (f.n > g.score) {
                     shrink(g, "${f.n} の魚に食べられた!")
                     break
@@ -486,11 +485,17 @@ class FishTank(c: MatchContext) : Match(c) {
                 eat(g, 1 + f.n / 4)
             }
             if (g.respawning) continue
-            val prey = active.firstOrNull { it !== g && it.score < g.score && it.player.noDamageTicks <= 0 && it.player.location.distance(p.location) < reach + 0.5 } ?: continue
+            val prey = active.firstOrNull { it !== g && it.score < g.score && it.player.noDamageTicks <= 0 && touches(p, it.player, reach) } ?: continue
             eat(g, maxOf(1, prey.score / 4))
             shrink(prey, "${g.name} に食べられた!", g)
         }
         if (ticks % 10 == 0) active.forEach { it.player.sendActionBar(mm("<aqua><bold>あなた: ${it.score}")) }
+    }
+
+    /** Body against body, whatever their size. Fish look a little longer than their box; [reach] is a mouthful of kindness. */
+    private fun touches(p: Player, other: LivingEntity, reach: Double): Boolean {
+        val box = other.boundingBox
+        return p.boundingBox.expand(reach).overlaps(if (other is Player) box else box.expand(box.widthX * 0.15, 0.0, box.widthZ * 0.15))
     }
 
     private fun eat(g: Gamer, n: Int) {
