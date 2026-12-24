@@ -95,7 +95,8 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
         val command = connectCommands.remove(game) ?: return
         val map = Bukkit.getCommandMap()
         command.unregister(map)
-        map.knownCommands.entries.removeIf { it.value === command }
+        // the map's iterator does not support removal
+        map.knownCommands.filterValues { it === command }.keys.toList().forEach { map.knownCommands.remove(it) }
     }
 
     override fun getJunkGame(world: World): IJunkGame? = games.firstOrNull { it.contains(world) }
