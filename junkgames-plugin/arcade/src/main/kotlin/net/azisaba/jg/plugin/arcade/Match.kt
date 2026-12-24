@@ -1,0 +1,537 @@
+package net.azisaba.jg.plugin.arcade
+
+import io.papermc.paper.event.player.AsyncChatEvent
+import io.papermc.paper.scoreboard.numbers.NumberFormat
+import net.azisaba.jg.sdk.JunkGamesSdk
+import net.kyori.adventure.title.Title
+import org.bukkit.Bukkit
+import org.bukkit.Color
+import org.bukkit.FireworkEffect
+import org.bukkit.GameMode
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.Particle
+import org.bukkit.Sound
+import org.bukkit.block.Block
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Firework
+import org.bukkit.entity.Item
+import org.bukkit.entity.Player
+import org.bukkit.entity.Projectile
+import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockPlaceEvent
+import org.bukkit.event.entity.EntityChangeBlockEvent
+import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.event.entity.EntityDeathEvent
+import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.entity.ProjectileHitEvent
+import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.player.PlayerFishEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.inventory.ItemStack
+import org.bukkit.potion.PotionEffect
+import org.bukkit.potion.PotionEffectType
+import org.bukkit.scoreboard.Criteria
+import org.bukkit.scoreboard.DisplaySlot
+import org.bukkit.scoreboard.Scoreboard
+import org.bukkit.scoreboard.Team as BoardTeam
+import java.time.Duration
+import java.util.UUID
+import java.util.logging.Level
+
+enum class MatchState { WAITING, PLAYING, ENDED }
+
+/** A participant. Stays in the match when eliminated (as a spectator), goes away when leaving. */
+class Gamer(val id: UUID, val name: String) {
+    var alive = true
+    var score = 0
+    var kills = 0
+    var deaths = 0
+    var team: Side? = null
+
+    /** Out for a few seconds, waiting to respawn. */
+    var respawning = false
+    var lastHitBy: UUID? = null
+    var lastHitTick = 0
+    val player: Player get() = Bukkit.getPlayer(id)!!
+}
+
+/** A team. */
+class Side(val dye: Dye) {
+    var score = 0
+    val label get() = "<${dye.tag}>${dye.label}チーム</${dye.tag}>"
+}
+
+/**
+ * One running match in its own world. The framework does waiting, countdown, saving and restoring
+ * players, spectating, scoreboard, death handling and results; a game builds its arena and
+ * overrides the hooks it needs. Everything runs on the main thread.
+ *
+ * Nobody really dies: lethal damage is cancelled and becomes [onDeath], which eliminates by default.
+ */
+abstract class Match(private val context: MatchContext) {
+    val plugin: Arcade get() = context.plugin
+    val world get() = context.world
+    val spec get() = context.entry.spec
+    val gamers = LinkedHashMap<UUID, Gamer>()
+    var state = MatchState.WAITING
+        private set
+    val build = Builder(context.world)
+
+    // ---------------------------------------------------------------- rules, set by games
+
+    protected var mode = GameMode.ADVENTURE
+    var pvp = false
+    var fallDamage = false
+    var hunger = false
+    var dropItems = false
+    var pickUp = false
+    /** Chests, doors, crafting tables … can be opened. */
+    var useBlocks = false
+    var moveItems = false
+    var friendlyFire = false
+    var naturalRegen = true
+    /** Falling below this height counts as a death. */
+    var voidY = 40.0
+    /** Seconds players are held at their spawn after the start. */
+    protected var freeze = 0
+    /** Cooperative games go on with a single survivor. */
+    protected var coop = false
+    /** Players come back after a death ([onDeath] calls [respawn]). Only changes texts. */
+    protected var respawns = false
+    /** Teams players are dealt into; empty for free-for-all. */
+    protected var sides: List<Side> = emptyList()
+    protected open val spectate: Location get() = at(0.5, 80.0, 0.5)
+
+    // ---------------------------------------------------------------- hooks
+
+    /** Builds the arena, when the match is created. */
+    protected abstract fun build()
+    /** Where players start; index is their position in [alive]. */
+    protected abstract fun spawn(g: Gamer, index: Int, total: Int): Location
+    protected open fun kit(p: Player, g: Gamer) {}
+    protected open fun onStart() {}
+    /** Every tick / second of play; [ticks] and [left] are current. */
+    protected open fun onTick() {}
+    protected open fun onSecond() {}
+    /** Time is up: the best score wins, or the survivors when nobody scored. */
+    protected open fun onTimeUp() = finishByScore()
+    protected open fun onDeath(g: Gamer, killer: Gamer?) = eliminate(g)
+    /** Below [voidY]. A death, unless the game just puts players back. */
+    protected open fun onFall(g: Gamer) = kill(g)
+    protected open fun onLeave(g: Gamer) {}
+    protected open fun sidebar(g: Gamer): List<String> = emptyList()
+
+    open fun onMove(g: Gamer, from: Location, to: Location) {}
+    open fun onBreak(g: Gamer, b: Block, e: BlockBreakEvent): Boolean = false
+    open fun onPlace(g: Gamer, b: Block, e: BlockPlaceEvent): Boolean = false
+    /** Right click with the main hand (also when [item] is null). */
+    open fun onUse(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) {}
+    open fun onSwing(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) {}
+    open fun onUseEntity(g: Gamer, target: Entity, e: PlayerInteractEntityEvent) {}
+    /** Damage from a participant to another one, already allowed by [pvp] and teams. */
+    open fun onHit(attacker: Gamer, victim: Gamer, e: EntityDamageByEntityEvent) {}
+    /** Damage to anything that is not a participant. */
+    open fun onEntityDamage(target: Entity, attacker: Gamer?, e: EntityDamageEvent) {}
+    open fun onEntityDeath(target: Entity, killer: Gamer?, e: EntityDeathEvent) {}
+    open fun onProjectile(shooter: Gamer, projectile: Projectile, e: ProjectileHitEvent) {}
+    /** Damage to a participant, before the framework looks whether it is lethal. */
+    open fun onDamage(g: Gamer, e: EntityDamageEvent) {}
+    open fun onSneak(g: Gamer) {}
+    open fun onFish(g: Gamer, e: PlayerFishEvent) {}
+    open fun onPickup(g: Gamer, item: Item): Boolean = pickUp
+    open fun onClick(g: Gamer, e: InventoryClickEvent) {}
+    open fun onExplode(e: EntityExplodeEvent) = e.blockList().clear()
+    open fun onBlockChange(e: EntityChangeBlockEvent) {}
+    /** On the chat thread. Cancel the event to swallow the message. */
+    open fun onChat(p: Player, text: String, e: AsyncChatEvent) {}
+
+    // ---------------------------------------------------------------- state for games
+
+    /** Ticks since the start of play. */
+    var ticks = 0
+        private set
+    /** Seconds left. */
+    var left = 0
+        protected set
+    val alive: List<Gamer> get() = gamers.values.filter { it.alive }
+    /** Alive and not waiting to respawn. */
+    val active: List<Gamer> get() = gamers.values.filter { it.alive && !it.respawning }
+    val frozen: Boolean get() = state == MatchState.PLAYING && ticks < freeze * 20
+    /** Players at the start. */
+    var started = 0
+        private set
+    private var countdown = -1
+    private val tasks = ArrayList<Task>()
+    private var age = 0
+    private var endAge = 0
+    private val boards = HashMap<UUID, Scoreboard>()
+
+    private class Task(var at: Int, val every: Int, val run: () -> Unit)
+
+    fun gamer(p: Player): Gamer? = gamers[p.uniqueId]
+    fun at(x: Double, y: Double, z: Double, yaw: Float = 0f, pitch: Float = 0f) = Location(world, x, y, z, yaw, pitch)
+
+    /** Runs once after [delay] ticks, unless the match is closed before. */
+    protected fun later(delay: Int, run: () -> Unit) {
+        tasks += Task(age + maxOf(1, delay), 0, run)
+    }
+
+    // ---------------------------------------------------------------- waiting
+
+    internal fun prepare() {
+        build()
+        // the waiting room, high above the arena
+        build.fill(-9, LOBBY_Y - 1, -9, 9, LOBBY_Y - 1, 9) { x, _, z -> if ((x + z) % 2 == 0) Material.LIGHT_BLUE_STAINED_GLASS else Material.WHITE_STAINED_GLASS }
+        build.walls(-10, LOBBY_Y - 1, -10, 10, LOBBY_Y + 4, 10, Material.GLASS)
+        build.fill(-10, LOBBY_Y + 5, -10, 10, LOBBY_Y + 5, 10, Material.BARRIER)
+        left = spec.seconds
+    }
+
+    internal fun join(p: Player) {
+        // moving straight from another match: the first snapshot is the one that counts
+        plugin.snapshots.save(p)
+        gamers[p.uniqueId] = Gamer(p.uniqueId, p.name)
+        Snapshots.reset(p, GameMode.ADVENTURE)
+        p.teleport(at(0.5, LOBBY_Y.toDouble(), 0.5))
+        p.inventory.setItem(8, item(Material.RED_BED, LEAVE_ITEM))
+        p.sendMessage(mm("<gold><bold>${spec.title}"))
+        spec.rules.forEach { p.sendMessage(mm("<gray>・$it")) }
+        tell("<yellow>${p.name}</yellow> <gray>が参加しました (${gamers.size}/${spec.max})")
+        if (gamers.size == spec.min) countdown = plugin.config.getInt("countdown-seconds", 20)
+        if (gamers.size == spec.max) countdown = minOf(countdown, plugin.config.getInt("full-countdown-seconds", 5))
+    }
+
+    /** `/leave`, the bed item, disconnecting or leaving the world by other means. */
+    fun leave(p: Player, toLobby: Boolean = true) {
+        val g = gamers.remove(p.uniqueId) ?: return
+        release(p)
+        if (toLobby) p.teleport(JunkGamesSdk.get().getSpawn())
+        when (state) {
+            MatchState.WAITING -> {
+                tell("<yellow>${g.name}</yellow> <gray>が退出しました (${gamers.size}/${spec.max})")
+                if (gamers.size < spec.min) countdown = -1
+            }
+            MatchState.PLAYING -> {
+                tell("<yellow>${g.name}</yellow> <gray>が退出しました")
+                guard { onLeave(g) }
+                g.alive = false
+                checkEnd()
+            }
+            MatchState.ENDED -> {}
+        }
+        if (gamers.isEmpty()) close()
+    }
+
+    private fun release(p: Player) {
+        boards.remove(p.uniqueId)
+        p.scoreboard = Bukkit.getScoreboardManager().mainScoreboard
+        gamers.values.forEach { other -> Bukkit.getPlayer(other.id)?.let { it.showPlayer(plugin, p); p.showPlayer(plugin, it) } }
+        p.clearTitle()
+        if (!plugin.snapshots.restore(p)) Snapshots.reset(p, Bukkit.getDefaultGameMode())
+    }
+
+    /** `/arcade start` */
+    fun forceStart() {
+        if (state == MatchState.WAITING && gamers.isNotEmpty()) countdown = 0
+    }
+
+    // ---------------------------------------------------------------- playing
+
+    internal fun heartbeat() {
+        age++
+        when (state) {
+            MatchState.WAITING -> if (age % 20 == 0) waitingSecond()
+            MatchState.PLAYING -> guard { playingTick() }
+            MatchState.ENDED -> if (age >= endAge) return close()
+        }
+        if (tasks.isNotEmpty()) {
+            val due = tasks.filter { it.at <= age }
+            tasks.removeAll(due)
+            due.forEach { guard(it.run) }
+        }
+        if (age % 20 == 10) drawBoards()
+    }
+
+    private fun waitingSecond() {
+        gamers.values.forEach { if (it.player.y < LOBBY_Y - 5) it.player.teleport(at(0.5, LOBBY_Y.toDouble(), 0.5)) }
+        if (countdown < 0) return bar("<yellow>参加者を待っています <white>${gamers.size}/${spec.min}人")
+        if (countdown == 0) return start()
+        if (countdown <= 5 || countdown % 10 == 0) {
+            title("<yellow>$countdown", "", 0, 21)
+            sound(Sound.BLOCK_NOTE_BLOCK_HAT, 1f)
+        }
+        bar("<green>${countdown}秒後に始まります")
+        countdown--
+    }
+
+    private fun start() {
+        state = MatchState.PLAYING
+        started = gamers.size
+        ticks = 0
+        val list = gamers.values.shuffled()
+        if (sides.isNotEmpty()) list.forEachIndexed { i, g -> g.team = sides[i % sides.size] }
+        list.forEachIndexed { i, g ->
+            val p = g.player
+            Snapshots.reset(p, mode)
+            p.teleport(spawn(g, i, list.size))
+            guard { kit(p, g) }
+        }
+        title("<gold>${spec.title}", spec.rules.firstOrNull()?.let { "<white>$it" } ?: "", 5, 50)
+        sound(Sound.ENTITY_ENDER_DRAGON_GROWL, 1.6f, 0.4f)
+        guard { onStart() }
+    }
+
+    private fun playingTick() {
+        ticks++
+        if (frozen) {
+            if (ticks % 20 == 1) {
+                title("<yellow>${freeze - ticks / 20}", "", 0, 21)
+                sound(Sound.BLOCK_NOTE_BLOCK_HAT, 1f)
+            }
+            return
+        }
+        if (freeze > 0 && ticks == freeze * 20) {
+            title("<green><bold>スタート!", "", 0, 20)
+            sound(Sound.BLOCK_NOTE_BLOCK_PLING, 2f)
+        }
+        for (g in active) if (g.player.y < voidY) onFall(g)
+        if (state != MatchState.PLAYING) return
+        onTick()
+        if (state != MatchState.PLAYING || ticks % 20 != 0) return
+        left--
+        if (left <= 0) return onTimeUp()
+        if (left <= 5 || left == 10 || left == 30) {
+            tell("<red>残り${left}秒")
+            sound(Sound.BLOCK_NOTE_BLOCK_HAT, 1.5f)
+        }
+        onSecond()
+    }
+
+    private var errors = 0
+
+    /** An error in one game must not stop the others; the match is closed after too many. */
+    internal fun guard(run: () -> Unit) {
+        try {
+            run()
+        } catch (e: Exception) {
+            plugin.logger.log(Level.SEVERE, "${spec.id} でエラーが発生しました", e)
+            if (++errors == 20) {
+                tell("<red>エラーが続いたため試合を中止しました")
+                state = MatchState.ENDED
+                endAge = age + 40
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- death
+
+    /** Lethal damage, falling out or a game rule. Credits whoever hit [g] last. */
+    fun kill(g: Gamer, by: Gamer? = null, silent: Boolean = false) {
+        if (state != MatchState.PLAYING || !g.alive || g.respawning) return
+        val killer = (by ?: gamers[g.lastHitBy].takeIf { ticks - g.lastHitTick < 200 })?.takeIf { it !== g }
+        g.deaths++
+        killer?.let { it.kills++ }
+        g.lastHitBy = null
+        val p = g.player
+        world.spawnParticle(Particle.CLOUD, p.location.add(0.0, 1.0, 0.0), 20, 0.3, 0.5, 0.3, 0.05)
+        world.playSound(p.location, Sound.ENTITY_PLAYER_HURT, 1f, 0.8f)
+        if (!silent) {
+            tell(
+                if (killer != null) "<red>${g.name}</red> <gray>は</gray> <yellow>${killer.name}</yellow> <gray>に倒された"
+                else "<red>${g.name}</red> <gray>は${if (respawns) "やられた" else "脱落した"}",
+            )
+            killer?.player?.let { it.playSound(it.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f) }
+        }
+        guard { onDeath(g, killer) }
+    }
+
+    /** Out for good: spectates until the end. */
+    fun eliminate(g: Gamer) {
+        if (!g.alive) return
+        g.alive = false
+        g.respawning = false
+        val p = g.player
+        toSpectator(p)
+        p.showTitle(titleOf("<red><bold>脱落!", "<gray>残り${alive.size}人", 0, 40))
+        checkEnd()
+    }
+
+    private fun toSpectator(p: Player) {
+        val here = p.location
+        Snapshots.reset(p, GameMode.SPECTATOR)
+        if (here.y < voidY + 1) p.teleport(spectate)
+    }
+
+    /** Back at [to] with a fresh kit after [seconds]. */
+    fun respawn(g: Gamer, seconds: Int, to: () -> Location) {
+        fun back() {
+            if (g.id !in gamers || !g.alive || state != MatchState.PLAYING) return
+            g.respawning = false
+            val p = g.player
+            Snapshots.reset(p, mode)
+            p.teleport(to())
+            p.velocity = org.bukkit.util.Vector()
+            p.noDamageTicks = 40
+            kit(p, g)
+        }
+        if (seconds <= 0) return back()
+        g.respawning = true
+        toSpectator(g.player)
+        g.player.showTitle(titleOf("<red>やられた!", "<gray>${seconds}秒後に復活", 0, 40))
+        later(seconds * 20) { guard { back() } }
+    }
+
+    /** Ends the match when one side is left. */
+    protected open fun checkEnd() {
+        if (state != MatchState.PLAYING) return
+        val rest = alive
+        when {
+            rest.isEmpty() -> finish(emptyList())
+            coop || started == 1 -> {}
+            sides.isNotEmpty() -> rest.mapNotNull { it.team }.distinct().singleOrNull()?.let { finish(it) }
+            rest.size == 1 -> finish(rest)
+        }
+    }
+
+    // ---------------------------------------------------------------- end
+
+    fun finish(side: Side) = finish(gamers.values.filter { it.team === side }, "${side.label}の勝利!")
+
+    /** Best score wins; ties share the win. Without any score, the survivors win. */
+    fun finishByScore() {
+        if (sides.isNotEmpty()) {
+            val best = sides.maxOf { it.score }
+            val top = sides.filter { it.score == best }
+            return if (top.size == 1) finish(top[0]) else finish(emptyList(), "引き分け!")
+        }
+        val best = gamers.values.maxOfOrNull { it.score } ?: 0
+        finish(if (best > 0) gamers.values.filter { it.score == best } else alive)
+    }
+
+    fun finish(winners: Collection<Gamer>, headline: String? = null) {
+        if (state != MatchState.PLAYING) return
+        state = MatchState.ENDED
+        endAge = age + plugin.config.getInt("result-seconds", 8).coerceAtLeast(1) * 20
+        tasks.clear()
+        val text = headline ?: when {
+            winners.isEmpty() -> "勝者なし!"
+            winners.size <= 3 -> winners.joinToString("、") { it.name } + " の勝利!"
+            else -> "${winners.size}人の勝利!"
+        }
+        gamers.values.forEach { g ->
+            val won = g in winners
+            g.player.showTitle(titleOf(if (won) "<gold><bold>勝利!" else "<gray>試合終了", "<yellow>$text", 5, 80))
+            plugin.stats.record(g.id, g.name, spec.id, won)
+        }
+        plugin.stats.saveAsync()
+        tell("<gold><bold>$text")
+        gamers.values.sortedByDescending { it.score }.filter { it.score > 0 }.take(3).forEachIndexed { i, g -> tell("<yellow>${i + 1}位</yellow> ${g.name} <gray>${g.score}点") }
+        tell("<click:run_command:'/${spec.id}'><green>[もう一度遊ぶ]</green></click>  <click:run_command:'/jg'><aqua>[ほかのゲーム]</aqua></click>")
+        sound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f)
+        repeat(4) { i -> later(i * 20 + 1) { winners.forEach { g -> if (g.id in gamers) firework(g.player.location, Color.YELLOW) } } }
+    }
+
+    fun close() {
+        state = MatchState.ENDED
+        context.entry.matches -= this
+        val spawn = JunkGamesSdk.get().getSpawn()
+        gamers.values.map { it.player }.toList().forEach { p ->
+            gamers.remove(p.uniqueId)
+            release(p)
+            p.teleport(spawn)
+        }
+        plugin.discard(world)
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    fun tell(text: String) = mm(text).let { c -> world.players.forEach { it.sendMessage(c) } }
+    fun bar(text: String) = mm(text).let { c -> world.players.forEach { it.sendActionBar(c) } }
+    fun sound(sound: Sound, pitch: Float = 1f, volume: Float = 1f) = world.players.forEach { it.playSound(it.location, sound, volume, pitch) }
+    fun title(main: String, sub: String = "", fadeIn: Int = 0, stay: Int = 30) = titleOf(main, sub, fadeIn, stay).let { t -> world.players.forEach { it.showTitle(t) } }
+
+    fun titleOf(main: String, sub: String, fadeIn: Int, stay: Int): Title =
+        Title.title(mm(main), mm(sub), Title.Times.times(Duration.ofMillis(fadeIn * 50L), Duration.ofMillis(stay * 50L), Duration.ofMillis(250)))
+
+    fun Player.effect(type: PotionEffectType, seconds: Int, level: Int = 1) =
+        addPotionEffect(PotionEffect(type, if (seconds < 0) PotionEffect.INFINITE_DURATION else seconds * 20, level - 1, true, false, true))
+
+    fun firework(l: Location, color: Color) {
+        world.spawn(l, Firework::class.java) { f ->
+            f.fireworkMeta = f.fireworkMeta.apply {
+                power = 0
+                addEffect(FireworkEffect.builder().withColor(color).withFade(Color.WHITE).with(FireworkEffect.Type.BALL).build())
+            }
+        }
+    }
+
+    /** Adds points and shows it to the player. */
+    fun Gamer.point(n: Int = 1, why: String = "") {
+        score += n
+        player.sendActionBar(mm(if (n >= 0) "<green>+$n $why" else "<red>$n $why"))
+        player.playSound(player.location, if (n >= 0) Sound.ENTITY_EXPERIENCE_ORB_PICKUP else Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 1f)
+    }
+
+    /** The usual sidebar lines of score games. */
+    protected fun ranking(unit: String = "点", count: Int = 8): List<String> =
+        gamers.values.sortedByDescending { it.score }.take(count).map { "<white>${it.name}</white> <yellow>${it.score}$unit" }
+
+    protected fun sideScores(): List<String> = sides.map { "${it.label} <white>${it.score}" }
+
+    // ---------------------------------------------------------------- scoreboard
+
+    /** Name tags can be hidden from everyone by setting this before the start. */
+    protected var hideNames = false
+
+    private fun drawBoards() {
+        for (g in gamers.values) {
+            val board = boards.getOrPut(g.id) {
+                Bukkit.getScoreboardManager().newScoreboard.also { b ->
+                    b.registerNewObjective("arcade", Criteria.DUMMY, mm("<gold><bold>${spec.title}")).apply {
+                        displaySlot = DisplaySlot.SIDEBAR
+                        numberFormat(NumberFormat.blank())
+                    }
+                    g.player.scoreboard = b
+                }
+            }
+            val lines = ArrayList<String>()
+            if (state == MatchState.WAITING) {
+                lines += "<gray>参加者 <white>${gamers.size}/${spec.max}"
+            } else {
+                lines += "<gray>残り時間 <white>${time(maxOf(0, left))}"
+                if (!respawns) lines += "<gray>生存者 <white>${alive.size}人"
+                guard { lines += sidebar(g) }
+            }
+            val objective = board.getObjective("arcade")!!
+            for (i in 0 until 15) {
+                val line = lines.getOrNull(i)
+                if (line == null) board.resetScores("line$i")
+                else objective.getScore("line$i").apply {
+                    score = 15 - i
+                    customName(mm(line))
+                }
+            }
+            if (state != MatchState.WAITING) drawTeams(board)
+        }
+    }
+
+    private fun drawTeams(board: Scoreboard) {
+        for (g in gamers.values) {
+            val name = g.team?.dye?.name ?: "FFA"
+            val team = board.getTeam(name) ?: board.registerNewTeam(name).apply {
+                g.team?.let { color(it.dye.text) }
+                setAllowFriendlyFire(true)
+                if (hideNames) setOption(BoardTeam.Option.NAME_TAG_VISIBILITY, BoardTeam.OptionStatus.NEVER)
+            }
+            if (!team.hasEntry(g.name)) team.addEntry(g.name)
+        }
+    }
+
+    companion object {
+        const val LOBBY_Y = 200
+        const val LEAVE_ITEM = "<red>退出する <gray>(右クリック)"
+    }
+}

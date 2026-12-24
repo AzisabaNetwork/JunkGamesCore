@@ -1,0 +1,20 @@
+name: JunkArcade
+version: '${version}'
+main: net.azisaba.jg.plugin.arcade.Arcade
+api-version: '26.3'
+description: ミニゲーム詰め合わせ
+authors: [ AzisabaNetwork ]
+depend: [ JunkGamesCore ]
+
+commands:
+  arcade:
+    description: ミニゲーム詰め合わせの一覧・戦績・管理
+    usage: /<command> [list|stats|top|start|stop]
+    permission: junkarcade.play
+permissions:
+  junkarcade.play:
+    description: /arcade list, stats, top
+    default: true
+  junkarcade.admin:
+    description: /arcade start, stop（人数が足りなくても始められる）
+    default: op

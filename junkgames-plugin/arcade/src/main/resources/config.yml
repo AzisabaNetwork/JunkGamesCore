@@ -1,0 +1,17 @@
+# 同時に開催できる試合の数（全ゲーム合計）
+max-matches: 12
+
+# 最少人数が集まってから始まるまでの秒数 / 満員になったときの秒数
+countdown-seconds: 20
+full-countdown-seconds: 5
+
+# 結果を表示してからロビーに戻るまでの秒数
+result-seconds: 8
+
+# 選択画面に出さないゲームの id
+disabled-games: []
+
+# ゲームごとの上書き。書かなかった項目は標準の値になります。
+#   min / max: 最少・最大人数, seconds: 制限時間
+games: {}
+#  spleef: { min: 2, max: 12, seconds: 180 }
