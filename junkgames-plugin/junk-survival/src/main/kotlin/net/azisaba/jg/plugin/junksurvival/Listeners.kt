@@ -117,7 +117,7 @@ class SurvivalListener(private val plugin: JunkSurvival) : Listener {
 
     @EventHandler(ignoreCancelled = true)
     fun onPlace(e: BlockPlaceEvent) {
-        if (e.blockPlaced.type in PREVENT_PLACE) {
+        if (plugin.isSurvivalWorld(e.block.world) && e.blockPlaced.type in PREVENT_PLACE) {
             e.isCancelled = true
             e.player.playSound(e.player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f)
         }
@@ -137,7 +137,7 @@ class SpecialItemListener(private val plugin: JunkSurvival) : Listener {
     @EventHandler(priority = EventPriority.HIGH)
     fun onInteract(e: PlayerInteractEvent) {
         val player = e.player
-        if (e.item?.type == Material.COMMAND_BLOCK_MINECART &&
+        if (plugin.isSurvivalWorld(player.world) && e.item?.type == Material.COMMAND_BLOCK_MINECART &&
             (e.action == Action.RIGHT_CLICK_AIR || e.action == Action.RIGHT_CLICK_BLOCK)
         ) {
             e.isCancelled = true
@@ -219,7 +219,7 @@ class PlayerListener(private val plugin: JunkSurvival) : Listener, JunkGameListe
 
     @EventHandler
     fun onJoin(e: PlayerJoinEvent) {
-        e.player.showBossBar(plugin.welcomeBar)
+        if (plugin.isSurvivalWorld(e.player.world)) e.player.showBossBar(plugin.welcomeBar)
         plugin.difficulty[e.player.uniqueId] = Difficulty.SUPER_EASY
     }
 
@@ -232,7 +232,12 @@ class PlayerListener(private val plugin: JunkSurvival) : Listener, JunkGameListe
     @EventHandler
     fun onChangeWorld(e: PlayerChangedWorldEvent) {
         val p = e.player
-        if (!plugin.isSurvivalWorld(p.world)) return
+        if (!plugin.isSurvivalWorld(p.world)) {
+            p.hideBossBar(plugin.welcomeBar)
+            plugin.removeBuffs(p)
+            return
+        }
+        p.showBossBar(plugin.welcomeBar)
         p.sendMessage(
             plugin.mm.deserialize(
                 "TPS激高の鯖で<green><bold>アイテム</bold></green>を壊すと色々なものが<green><bold>ドロップ!?</bold></green>中には<green><bold>ワールドの境界線</bold></green>を広げる<green><bold>アイテム</bold></green>なども!\n" +

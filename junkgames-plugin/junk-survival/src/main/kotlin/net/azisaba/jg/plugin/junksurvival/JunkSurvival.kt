@@ -104,7 +104,12 @@ class JunkSurvival : JunkGame() {
 
     fun isSurvivalWorld(world: World?): Boolean = world != null && world.name.lowercase() in survivalWorlds
 
-    fun broadcast(miniMessage: String) = Bukkit.broadcast(mm.deserialize(miniMessage))
+    /** To everyone in the survival worlds. */
+    fun broadcast(miniMessage: String) {
+        val message = mm.deserialize(miniMessage)
+        Bukkit.getConsoleSender().sendMessage(message)
+        Bukkit.getOnlinePlayers().forEach { if (isSurvivalWorld(it.world)) it.sendMessage(message) }
+    }
 
     /** The "everything at 255" buff of the old plugin. */
     fun applyBuffs(p: Player, withStrength: Boolean) {
@@ -120,6 +125,9 @@ class JunkSurvival : JunkGame() {
         }
         types.forEach { p.addPotionEffect(PotionEffect(it, 4000, 255)) }
     }
+
+    /** The buffs stay in the survival worlds. */
+    fun removeBuffs(p: Player) = p.activePotionEffects.forEach { if (it.amplifier >= 127 || it.amplifier < 0) p.removePotionEffect(it.type) }
 
     private fun periodicBuff() {
         for (p in Bukkit.getOnlinePlayers()) {
