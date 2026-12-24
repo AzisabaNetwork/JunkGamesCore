@@ -432,7 +432,7 @@ class Reflexes(c: MatchContext) : Match(c) {
 }
 
 /** 数えろ: a parade of animals, and one question about it. */
-class AnimalCount(c: MatchContext) : ChatGame(c, 8, 22) {
+class AnimalCount(c: MatchContext) : AnswerGame(c, 8, 28) {
     private val kinds = listOf(EntityType.SHEEP to "羊", EntityType.PIG to "ブタ", EntityType.COW to "牛", EntityType.CHICKEN to "ニワトリ")
     private val parade = ArrayList<Pair<Entity, Double>>()
 
@@ -455,14 +455,16 @@ class AnimalCount(c: MatchContext) : ChatGame(c, 8, 22) {
             parade += animal to Random.nextDouble(0.18, 0.3 + round * 0.03)
         }
         answers = setOf(all.count { it == type }.toString())
-        title("<yellow>${name}は何匹?", "<gray>チャットに数字で答えよう", 0, 60)
+        question = "<yellow>${name}は何匹?"
+        title("<yellow>${name}は何匹?", "<gray>通り過ぎたら答えよう", 0, 60)
         tell("<gold>第${round}問: <white>通り過ぎた${name}は全部で何匹?")
     }
 
     override fun onTick() {
         super.onTick()
         parade.forEach { (e, speed) -> if (e.location.x < 21) e.teleport(e.location.add(speed, 0.0, 0.0)) else e.remove() }
-        parade.removeIf { !it.first.isValid }
+        // not before the last one is gone: the dialog would hide them
+        if (parade.removeIf { !it.first.isValid } && parade.isEmpty()) openAll()
     }
 
     override fun onEntityDamage(target: Entity, attacker: Gamer?, e: EntityDamageEvent) {

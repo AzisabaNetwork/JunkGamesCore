@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.arcade
 import io.papermc.paper.event.player.AsyncChatEvent
 import io.papermc.paper.scoreboard.numbers.NumberFormat
 import net.azisaba.jg.sdk.JunkGamesSdk
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.title.Title
 import org.bukkit.Bukkit
@@ -40,6 +41,7 @@ import org.bukkit.scoreboard.Scoreboard
 import org.bukkit.scoreboard.Team as BoardTeam
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.logging.Level
 
 enum class MatchState { WAITING, PLAYING, ENDED }
@@ -156,6 +158,39 @@ abstract class Match(private val context: MatchContext) {
     /** On the chat thread. Cancel the event to swallow the message. */
     open fun onChat(p: Player, text: String, e: AsyncChatEvent) {}
 
+    /** Something was sent with the [AnswerDialog] of [question]. */
+    open fun onAnswer(g: Gamer, question: Int, text: String) {}
+
+    // ---------------------------------------------------------------- answers
+
+    private val answered = ConcurrentLinkedQueue<Triple<UUID, Int, String?>>()
+    private val asked = HashSet<UUID>()
+
+    protected fun askFor(g: Gamer, question: Int, title: String, body: Component, typed: String = "") {
+        asked += g.id
+        AnswerDialog.show(g.player, question, title, body, typed)
+    }
+
+    protected fun closeAnswer(g: Gamer) = closeAnswer(g.id)
+
+    private fun closeAnswer(id: UUID) {
+        if (asked.remove(id)) Bukkit.getPlayer(id)?.closeDialog()
+    }
+
+    /** From any thread, in the order of arrival. Null [text] just closes. */
+    internal fun answer(p: Player, question: Int, text: String?) {
+        answered += Triple(p.uniqueId, question, text)
+    }
+
+    private fun takeAnswers() {
+        while (true) {
+            val (id, question, text) = answered.poll() ?: return
+            val g = gamers[id] ?: continue
+            if (text == null) closeAnswer(id)
+            else if (state == MatchState.PLAYING && g.alive) onAnswer(g, question, text)
+        }
+    }
+
     // ---------------------------------------------------------------- state for games
 
     /** Ticks since the start of play. */
@@ -245,6 +280,7 @@ abstract class Match(private val context: MatchContext) {
     }
 
     private fun release(p: Player) {
+        closeAnswer(p.uniqueId)
         boards.remove(p.uniqueId)
         p.scoreboard = Bukkit.getScoreboardManager().mainScoreboard
         gamers.values.forEach { other -> Bukkit.getPlayer(other.id)?.let { it.showPlayer(plugin, p); p.showPlayer(plugin, it) } }
@@ -326,6 +362,7 @@ abstract class Match(private val context: MatchContext) {
         }
         for (g in active) if (g.player.y < voidY) onFall(g)
         if (state != MatchState.PLAYING) return
+        takeAnswers()
         onTick()
         if (state != MatchState.PLAYING || ticks % 20 != 0) return
         cheerRecords()
@@ -443,6 +480,7 @@ abstract class Match(private val context: MatchContext) {
     fun finish(winners: Collection<Gamer>, headline: String? = null) {
         if (state != MatchState.PLAYING) return
         state = MatchState.ENDED
+        asked.toList().forEach { closeAnswer(it) }
         endAge = age + plugin.config.getInt("result-seconds", 8).coerceAtLeast(1) * 20
         tasks.clear()
         val text = headline ?: when {

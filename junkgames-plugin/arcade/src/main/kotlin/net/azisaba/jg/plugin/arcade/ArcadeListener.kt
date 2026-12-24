@@ -1,5 +1,7 @@
 package net.azisaba.jg.plugin.arcade
 
+import io.papermc.paper.connection.PlayerGameConnection
+import io.papermc.paper.event.player.PlayerCustomClickEvent
 import org.bukkit.Material
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
@@ -56,6 +58,15 @@ class ArcadeListener(private val plugin: Arcade) : Listener {
         is Projectile -> damager.shooter as? Player
         is TNTPrimed -> damager.source as? Player
         else -> null
+    }
+
+    @EventHandler
+    fun onAnswer(e: PlayerCustomClickEvent) {
+        if (e.identifier != AnswerDialog.KEY) return
+        val p = (e.commonConnection as? PlayerGameConnection)?.player ?: return
+        val view = e.dialogResponseView ?: return
+        val question = view.getText("v")?.toIntOrNull() ?: return
+        plugin.matchOf(p)?.answer(p, question, if (view.getText("a") == "answer") view.getText("q").orEmpty().take(200) else null)
     }
 
     // ---------------------------------------------------------------- coming and going

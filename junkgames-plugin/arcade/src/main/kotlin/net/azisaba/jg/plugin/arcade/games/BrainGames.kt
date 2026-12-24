@@ -1,6 +1,7 @@
 package net.azisaba.jg.plugin.arcade.games
 
 import io.papermc.paper.event.player.AsyncChatEvent
+import net.azisaba.jg.plugin.arcade.AnswerDialog
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
@@ -9,6 +10,7 @@ import net.azisaba.jg.plugin.arcade.MatchState
 import net.azisaba.jg.plugin.arcade.circle
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.mm
+import net.kyori.adventure.text.Component
 import org.bukkit.GameMode
 import org.bukkit.Location
 import org.bukkit.Material
@@ -22,12 +24,14 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import kotlin.random.Random
 
-/** A stage where players stand and type answers in the chat. */
-abstract class ChatGame(c: MatchContext, private val rounds: Int, private val roundSeconds: Int) : Match(c) {
+/** A stage where players stand and type answers into a dialog. */
+abstract class AnswerGame(c: MatchContext, private val rounds: Int, private val roundSeconds: Int) : Match(c) {
     protected var round = 0
         private set
     @Volatile
     protected var answers: Set<String> = emptySet()
+    /** The question in the dialog. */
+    protected var question = ""
     private var until = 0
     private val solved = LinkedHashSet<Gamer>()
 
@@ -39,11 +43,15 @@ abstract class ChatGame(c: MatchContext, private val rounds: Int, private val ro
 
     override fun spawn(g: Gamer, index: Int, total: Int) = circle(world, 0.5, 65.0, 0.5, 7.0, total)[index]
 
+    override fun kit(p: Player, g: Gamer) {
+        p.inventory.setItem(0, item(AnswerDialog.MATERIAL, AnswerDialog.ITEM))
+    }
+
     override fun onFall(g: Gamer) {
         g.player.teleport(spawn(g, 0, 1))
     }
 
-    /** Sets [answers] and shows the question. */
+    /** Sets [answers] and [question] and shows it. */
     protected abstract fun ask()
 
     override fun onStart() {
@@ -68,32 +76,56 @@ abstract class ChatGame(c: MatchContext, private val rounds: Int, private val ro
     private fun next() {
         answers = emptySet()
         until = ticks + 50
+        gamers.values.forEach { closeAnswer(it) }
     }
 
-    /** Runs on the chat thread: a right answer never reaches the others. */
-    override fun onChat(p: Player, text: String, e: AsyncChatEvent) {
-        val right = answers
-        if (right.isEmpty() || normalize(text) !in right.map { normalize(it) }) return
-        e.isCancelled = true
-        plugin.server.scheduler.runTask(plugin, Runnable {
-            val g = gamer(p) ?: return@Runnable
-            if (state != MatchState.PLAYING || answers !== right || !solved.add(g)) return@Runnable
-            val points = maxOf(1, 4 - solved.size)
-            g.point(points, "正解!")
-            tell("<green>${g.name} が正解! <gray>(+$points)")
-            if (solved.size >= minOf(3, gamers.size)) {
-                tell("<gray>正解は <white>${right.first()}")
-                next()
-            }
-        })
+    /** Opens the dialog for everyone who has not solved this question. */
+    protected fun openAll() = active.forEach { open(it) }
+
+    private fun open(g: Gamer, wrong: String? = null) {
+        if (answers.isEmpty() || g in solved) return
+        val body = mm("<white>$question")
+        askFor(g, round, "第${round}問", if (wrong == null) body else body.append(mm("<newline><newline><red>違います: ")).append(Component.text(wrong)), wrong.orEmpty())
     }
+
+    override fun onUse(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) {
+        if (item?.type == AnswerDialog.MATERIAL) open(g)
+    }
+
+    override fun onAnswer(g: Gamer, question: Int, text: String) {
+        val right = answers
+        if (right.isEmpty() || question != round || g in solved) return closeAnswer(g)
+        if (!matches(text)) {
+            g.player.playSound(g.player.location, Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.7f)
+            return open(g, text)
+        }
+        solved += g
+        closeAnswer(g)
+        val points = maxOf(1, 4 - solved.size)
+        g.point(points, "正解!")
+        tell("<green>${g.name} が正解! <gray>(+$points)")
+        if (solved.size >= minOf(3, gamers.size)) {
+            tell("<gray>正解は <white>${right.first()}")
+            next()
+        }
+    }
+
+    /** Nobody gives the answer away in the chat, also when a chat plugin put a conversion next to it. */
+    override fun onChat(p: Player, text: String, e: AsyncChatEvent) {
+        val said = " ${normalize(text)} "
+        if (answers.none { " ${normalize(it)} " in said }) return
+        e.isCancelled = true
+        p.sendActionBar(mm("<red>答えはチャットではなく、名札を右クリックして入力してください"))
+    }
+
+    private fun matches(text: String) = answers.any { normalize(it) == normalize(text) }
 
     private fun normalize(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC).trim().lowercase()
 
     override fun sidebar(g: Gamer) = listOf("<gray>第 <white>$round/$rounds<gray> 問") + ranking()
 }
 
-class MathQuiz(c: MatchContext) : ChatGame(c, 12, 15) {
+class MathQuiz(c: MatchContext) : AnswerGame(c, 12, 20) {
     override fun ask() {
         val hard = round / 4
         val (text, result) = when (Random.nextInt(3 + minOf(1, hard))) {
@@ -103,12 +135,13 @@ class MathQuiz(c: MatchContext) : ChatGame(c, 12, 15) {
             else -> Triple(Random.nextInt(2, 12), Random.nextInt(2, 12), Random.nextInt(1, 50)).let { (a, b, x) -> "$a × $b + $x" to a * b + x }
         }
         answers = setOf(result.toString())
-        title("<yellow>$text = ?", "<gray>チャットで答えよう", 0, 100)
+        question = "<yellow>$text = ?"
+        openAll()
         tell("<gold>第${round}問: <white>$text = ?")
     }
 }
 
-class TypingRace(c: MatchContext) : ChatGame(c, 10, 20) {
+class TypingRace(c: MatchContext) : AnswerGame(c, 10, 20) {
     private val words = listOf(
         "junkgames", "creeper aw man", "azisaba network", "endermandragora", "netherite pickaxe", "redstone comparator", "do not dig straight down",
         "enchanted golden apple", "waxed oxidized cut copper stairs", "never gonna mine you up", "quick brown fox", "minecraft is a survival game",
@@ -121,13 +154,14 @@ class TypingRace(c: MatchContext) : ChatGame(c, 10, 20) {
         answers = setOf(w)
         // zero width spaces keep it from being copied out of the chat
         val shown = w.toList().joinToString("​")
-        title("<aqua>$shown", "<gray>そのまま打ち込め!", 0, 200)
+        question = "<aqua>$shown</aqua><newline><gray>そのまま打ち込め!"
+        openAll()
         tell("<gold>第${round}問: <white>$shown")
     }
 }
 
 /** 並べ替えクイズ: the letters of a Minecraft word in the wrong order. */
-class WordScramble(c: MatchContext) : ChatGame(c, 10, 25) {
+class WordScramble(c: MatchContext) : AnswerGame(c, 10, 25) {
     private val words = listOf(
         "クリーパー", "エンダーマン", "ダイヤモンド", "レッドストーン", "ネザーゲート", "ウィザー", "エンチャント", "ビーコン", "ガーディアン", "シュルカー",
         "ホッパー", "ピストン", "ラピスラズリ", "エリトラ", "トライデント", "ファントム", "ウーパールーパー", "コンパレーター", "スケルトン", "ガスト",
@@ -139,7 +173,8 @@ class WordScramble(c: MatchContext) : ChatGame(c, 10, 25) {
         answers = setOf(w)
         var mixed = w
         while (mixed == w) mixed = w.toList().shuffled().joinToString("")
-        title("<light_purple>$mixed", "<gray>並べ替えて言葉にしよう", 0, 120)
+        question = "<light_purple>$mixed</light_purple><newline><gray>並べ替えて言葉にしよう"
+        openAll()
         tell("<gold>第${round}問: <white>$mixed")
     }
 }
@@ -410,7 +445,7 @@ class SpeedBuilders(c: MatchContext) : PlotGame(c, 3) {
     override fun onTimeUp() = finish(alive)
 }
 
-/** お絵描き当て: one draws on the wall, the others guess in the chat. */
+/** お絵描き当て: one draws on the wall, the others guess. */
 class DrawAndGuess(c: MatchContext) : Match(c) {
     private val words = listOf(
         "ねこ", "いぬ", "いえ", "くるま", "りんご", "さかな", "ゆきだるま", "たいよう", "とけい", "かさ", "はな", "ふね", "クリーパー", "つるはし", "けん",
@@ -443,7 +478,10 @@ class DrawAndGuess(c: MatchContext) : Match(c) {
 
     private fun next() {
         if (word.isNotEmpty()) tell("<gray>答えは <yellow><bold>$word</bold></yellow> でした")
-        artist?.takeIf { it.id in gamers }?.player?.inventory?.clear()
+        gamers.values.forEach {
+            closeAnswer(it)
+            it.player.inventory.clear()
+        }
         solved.clear()
         do turn++ while (turn < order.size && order[turn].id !in gamers)
         if (turn >= order.size) return finishByScore()
@@ -452,10 +490,11 @@ class DrawAndGuess(c: MatchContext) : Match(c) {
         artist = g
         word = words[turn % words.size]
         until = ticks + 60 * 20
+        gamers.values.forEach { if (it !== g) it.player.inventory.setItem(0, item(AnswerDialog.MATERIAL, AnswerDialog.ITEM)) }
         Dye.entries.filter { it != Dye.WHITE }.take(7).forEachIndexed { i, d -> g.player.inventory.setItem(i, item(d.block("CONCRETE"), "<${d.tag}>${d.label}")) }
         g.player.inventory.setItem(7, item(Material.WHITE_CONCRETE, "<white>消しゴム"))
         g.player.inventory.setItem(8, item(Material.SPONGE, "<yellow>全部消す"))
-        tell("<yellow>${g.name}</yellow> <gray>が描きます。何の絵かチャットで当てよう! (${word.length}文字)")
+        tell("<yellow>${g.name}</yellow> <gray>が描きます。分かったら名札を右クリックして答えよう! (${word.length}文字)")
         g.player.showTitle(titleOf("<gold>お題: $word", "<white>右クリックしたまま壁に描こう", 5, 80))
     }
 
@@ -464,7 +503,11 @@ class DrawAndGuess(c: MatchContext) : Match(c) {
         if (ticks % 20 == 0) bar("<yellow>残り${(until - ticks) / 20}秒 <gray>${word.length}文字")
     }
 
-    override fun onUse(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) = draw(g, item)
+    override fun onUse(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) {
+        if (item?.type == AnswerDialog.MATERIAL && g !== artist && g !in solved) askFor(g, turn, "何の絵?", mm("<white>${word.length}文字<newline><gray>ひらがなでもカタカナでも正解です"))
+        else draw(g, item)
+    }
+
     override fun onSwing(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) = draw(g, item)
 
     private fun draw(g: Gamer, item: ItemStack?) {
@@ -475,19 +518,29 @@ class DrawAndGuess(c: MatchContext) : Match(c) {
         b.setType(item.type, false)
     }
 
+    override fun onAnswer(g: Gamer, question: Int, text: String) {
+        // closed after a miss as well: the picture is behind it
+        closeAnswer(g)
+        if (question != turn || g === artist || g in solved) return
+        if (!kana(text).contains(kana(word))) {
+            g.player.playSound(g.player.location, Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.7f)
+            g.player.sendMessage(mm("<red>違います: ").append(Component.text(text)))
+            return
+        }
+        solved += g
+        g.player.inventory.clear()
+        g.point(maxOf(1, 4 - solved.size), "正解!")
+        artist?.let { it.score += 1 }
+        tell("<green>${g.name} が正解!")
+        if (solved.size >= gamers.size - 1) until = ticks
+    }
+
+    /** Neither the artist nor those who know may tell. */
     override fun onChat(p: Player, text: String, e: AsyncChatEvent) {
         val w = word
         if (w.isEmpty() || !kana(text).contains(kana(w))) return
-        // neither the artist nor those who know may tell
         e.isCancelled = true
-        plugin.server.scheduler.runTask(plugin, Runnable {
-            val g = gamer(p) ?: return@Runnable
-            if (g === artist || word != w || state != MatchState.PLAYING || !solved.add(g)) return@Runnable
-            g.point(maxOf(1, 4 - solved.size), "正解!")
-            artist?.let { it.score += 1 }
-            tell("<green>${g.name} が正解!")
-            if (solved.size >= gamers.size - 1) until = ticks
-        })
+        p.sendActionBar(mm("<red>答えはチャットではなく、名札を右クリックして入力してください"))
     }
 
     /** Katakana and hiragana count as the same. */

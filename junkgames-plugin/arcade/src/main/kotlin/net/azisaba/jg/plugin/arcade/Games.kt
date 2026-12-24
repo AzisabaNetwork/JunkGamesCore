@@ -81,9 +81,9 @@ val GAMES: List<GameSpec> = listOf(
 
     GameSpec("buildbattle", "建築バトル", Material.BRICKS, BRAIN, 2, 12, 300, "お題に沿って建築し、みんなで投票") { BuildBattle(it) },
     GameSpec("speedbuilders", "スピードビルダーズ", Material.OAK_PLANKS, BRAIN, 2, 8, 900, "見本を覚えて同じものを建てろ", "一番似ていない人が脱落") { SpeedBuilders(it) },
-    GameSpec("drawing", "お絵描き当て", Material.PAINTING, BRAIN, 2, 12, 1200, "絵を見て何かをチャットで当てよう") { DrawAndGuess(it) },
+    GameSpec("drawing", "お絵描き当て", Material.PAINTING, BRAIN, 2, 12, 1200, "絵を見て何かを当てよう") { DrawAndGuess(it) },
     GameSpec("truefalse", "○×クイズ", Material.KNOWLEDGE_BOOK, BRAIN, 2, 24, 600, "正しいと思う側に立て", "間違えると床が抜ける") { TrueFalse(it) },
-    GameSpec("mathquiz", "早押し計算", Material.COMPARATOR, BRAIN, 1, 16, 400, "計算の答えをチャットに一番乗りで") { MathQuiz(it) },
+    GameSpec("mathquiz", "早押し計算", Material.COMPARATOR, BRAIN, 1, 16, 400, "計算の答えを一番乗りで入力") { MathQuiz(it) },
     GameSpec("typing", "早打ちタイピング", Material.WRITABLE_BOOK, BRAIN, 1, 16, 400, "表示された文字をそのまま打ち込め") { TypingRace(it) },
     GameSpec("scramble", "並べ替えクイズ", Material.NAME_TAG, BRAIN, 1, 16, 400, "バラバラの文字を並べ替えて当てろ") { WordScramble(it) },
     GameSpec("animalcount", "動物カウント", Material.PIG_SPAWN_EGG, BRAIN, 1, 16, 400, "通り過ぎる動物の数を数えて答えろ") { AnimalCount(it) },
