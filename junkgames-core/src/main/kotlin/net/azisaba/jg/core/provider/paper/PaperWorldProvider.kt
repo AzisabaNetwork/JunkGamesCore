@@ -37,8 +37,15 @@ object WorldFiles {
     private val SKIP = setOf("session.lock", "uid.dat")
     const val META_FILE = "junkgames-world.json"
 
-    /** Root folder of the main level (contains level.dat). */
-    fun levelRoot(): Path = Bukkit.getWorlds().first().worldPath
+    /**
+     * Root folder of the main level (contains level.dat). On 26.x the main world itself is a
+     * dimension folder (`<level>/dimensions/minecraft/overworld`).
+     */
+    fun levelRoot(): Path {
+        val world = Bukkit.getWorlds().first().worldPath
+        val dimensions = world.parent?.parent
+        return if (dimensions?.fileName?.toString() == "dimensions") dimensions.parent else world
+    }
 
     fun dimensionLayout(): Boolean = levelRoot().resolve("dimensions").isDirectory()
 
