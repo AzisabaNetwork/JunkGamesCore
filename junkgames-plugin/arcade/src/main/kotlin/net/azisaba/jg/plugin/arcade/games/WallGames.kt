@@ -203,7 +203,6 @@ abstract class PuzzleGame<B : Booth>(c: MatchContext, width: Int, height: Int, p
 
     override fun onTick() {
         if (ticks < until && (pause || solved.size < booths.size)) {
-            if (!pause && ticks % 20 == 0 && until - ticks <= 200) bar("<red>残り${(until - ticks) / 20}秒")
             return
         }
         if (pause) return next()
@@ -212,6 +211,9 @@ abstract class PuzzleGame<B : Booth>(c: MatchContext, width: Int, height: Int, p
     }
 
     override fun sidebar(g: Gamer) = listOf("<gray>第 <white>$round/$rounds<gray> 問") + ranking()
+
+    override val showsTotal get() = false
+    override fun phase() = if (pause) null else Phase("第${round}問", until - ticks)
 }
 
 /** 数字の塔: beat the smaller numbers first and grow. */

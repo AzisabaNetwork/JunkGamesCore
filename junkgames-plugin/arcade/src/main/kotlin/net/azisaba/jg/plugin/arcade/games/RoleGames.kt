@@ -204,6 +204,8 @@ class MurderMystery(c: MatchContext) : MansionGame(c) {
             else -> "<green>市民"
         },
     )
+
+    override fun phase() = Phase("殺人鬼が凶器を手に入れるまで", 200 - ticks)
 }
 
 /** Whoever holds the TNT when it goes off is out. */
@@ -262,7 +264,6 @@ class TntTag(c: MatchContext) : ArenaGameBase(c) {
     override fun onTick() {
         val rest = fuse - ticks
         if (rest > 0) {
-            if (rest % 20 == 0) bar("<red>爆発まで ${rest / 20}秒")
             if (rest < 100 && rest % 10 == 0) sound(Sound.BLOCK_NOTE_BLOCK_HAT, 2f)
             if (holders.isEmpty()) round()
             return
@@ -274,6 +275,8 @@ class TntTag(c: MatchContext) : ArenaGameBase(c) {
         }
         if (state == MatchState.PLAYING) round()
     }
+
+    override fun phase() = Phase("爆発まで", fuse - ticks)
 }
 
 /** The arena of [ArenaGame] without its rules, for elimination games. */
@@ -355,6 +358,8 @@ class Infection(c: MatchContext) : MansionGame(c) {
     override fun onDeath(g: Gamer, killer: Gamer?) = respawn(g, 0) { rooms.random().clone() }
     override fun onTimeUp() = finish(humans(), "${humans().size}人が生き残った!")
     override fun sidebar(g: Gamer) = listOf("<green>生存者 <white>${humans().size}", "<dark_green>感染者 <white>${zombies.size}")
+
+    override fun phase() = Phase("感染者が決まるまで", 200 - ticks)
 }
 
 /** かくれんぼ: hiders look like a piece of furniture. */
@@ -472,4 +477,6 @@ class PropHunt(c: MatchContext) : MansionGame(c) {
 
     override fun onTimeUp() = finish(hiders(), "${hiders().size}人が隠れきった!")
     override fun sidebar(g: Gamer) = listOf("<red>鬼 <white>${seekers.count { it.alive }}", "<green>隠れている人 <white>${hiders().size}")
+
+    override fun phase() = Phase("鬼が動き出すまで", 500 - ticks)
 }

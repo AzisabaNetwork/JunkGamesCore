@@ -353,5 +353,7 @@ class SkyWars(c: MatchContext) : ChestGame(c) {
         }
     }
 
-    override fun sidebar(g: Gamer) = listOf("<gray>キル <white>${g.kills}", "<gray>補充まで <white>${maxOf(0, spec.seconds * 2 / 5 - (spec.seconds - left))}秒")
+    override fun sidebar(g: Gamer) = listOf("<gray>キル <white>${g.kills}")
+
+    override fun phase() = Phase("チェストの補充まで", (spec.seconds * 2 / 5 - (spec.seconds - left)) * 20)
 }

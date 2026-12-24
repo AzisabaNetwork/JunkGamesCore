@@ -283,6 +283,7 @@ abstract class Match(private val context: MatchContext) {
     private fun release(p: Player) {
         closeAnswer(p.uniqueId)
         p.hideBossBar(clock)
+        p.hideBossBar(phaseClock)
         boards.remove(p.uniqueId)
         p.scoreboard = Bukkit.getScoreboardManager().mainScoreboard
         gamers.values.forEach { other -> Bukkit.getPlayer(other.id)?.let { it.showPlayer(plugin, p); p.showPlayer(plugin, it) } }
@@ -313,22 +314,26 @@ abstract class Match(private val context: MatchContext) {
             due.forEach { guard(it.run) }
         }
         if (age % 20 == 10) drawBoards()
-        if (state != MatchState.WAITING && ticks % 20 == 0) drawClock()
+        if (state != MatchState.WAITING && age % 4 == 0) drawClock()
     }
 
     private fun waitingSecond() {
         gamers.values.forEach { if (it.player.y < LOBBY_Y - 5) it.player.teleport(at(0.5, LOBBY_Y.toDouble(), 0.5)) }
-        if (countdown < 0) return bar("<yellow>参加者を待っています <white>${gamers.size}/${spec.min}人")
+        if (countdown < 0) {
+            countdownSpan = 0
+            return waitingBar("<yellow>参加者を待っています <white>${gamers.size}/${spec.min}人", gamers.size.toFloat() / spec.min, BossBar.Color.YELLOW)
+        }
+        countdownSpan = maxOf(countdownSpan, countdown)
         if (countdown <= 5 && patience > 0 && gamers.values.any { JunkGamesSdk.get().isReadingGuide(it.player) }) {
             patience--
-            return bar("<aqua>遊び方を読んでいる人を待っています…")
+            return waitingBar("<aqua>遊び方を読んでいる人を待っています…", 1f, BossBar.Color.BLUE)
         }
         if (countdown == 0) return start()
         if (countdown <= 5 || countdown % 10 == 0) {
             title("<yellow>$countdown", "", 0, 21)
             sound(Sound.BLOCK_NOTE_BLOCK_HAT, 1f)
         }
-        bar("<green>${countdown}秒後に始まります")
+        waitingBar("<white>開始まで <green><bold>${countdown}秒", countdown.toFloat() / countdownSpan, BossBar.Color.GREEN)
         countdown--
     }
 
@@ -610,6 +615,43 @@ abstract class Match(private val context: MatchContext) {
     /** Name tags can be hidden from everyone by setting this before the start. */
     protected var hideNames = false
 
+    /** A part of the match with a time limit of its own: a question, a vote, a fuse. [rest] in ticks; the bar is full when it starts. */
+    protected class Phase(val label: String, val rest: Int)
+
+    /** Asked for all the time, shown in a boss bar. */
+    protected open fun phase(): Phase? = null
+    /** False when the match ends by its rounds, so that only the last seconds of its time limit matter. */
+    protected open val showsTotal: Boolean get() = true
+    protected open val clockName: String get() = "残り時間"
+
+    private val phaseClock = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS)
+    private var phaseSpan = 0
+    private var phaseRest = 0
+    private var phaseLabel = ""
+    private var countdownSpan = 0
+
+    private fun waitingBar(text: String, part: Float, color: BossBar.Color) {
+        phaseClock.name(mm(text)).progress(part.coerceIn(0f, 1f)).color(color)
+        gamers.values.forEach { it.player.showBossBar(phaseClock) }
+    }
+
+    private fun drawPhase() {
+        val now = if (state == MatchState.PLAYING) phase()?.takeIf { it.rest > 0 } else null
+        if (now == null) {
+            phaseLabel = ""
+            return gamers.values.forEach { it.player.hideBossBar(phaseClock) }
+        }
+        if (now.label != phaseLabel || now.rest > phaseRest) phaseSpan = now.rest
+        phaseLabel = now.label
+        phaseRest = now.rest
+        val seconds = (now.rest + 19) / 20
+        val part = now.rest.toFloat() / phaseSpan
+        phaseClock.name(mm("<white>${now.label}</white> ${if (seconds <= 5) "<red>" else "<yellow>"}<bold>${if (seconds < 60) "${seconds}秒" else time(seconds)}"))
+        phaseClock.progress(part.coerceIn(0f, 1f))
+        phaseClock.color(if (seconds <= 5) BossBar.Color.RED else if (part <= 0.5f) BossBar.Color.YELLOW else BossBar.Color.GREEN)
+        gamers.values.forEach { it.player.showBossBar(phaseClock) }
+    }
+
     private val clock = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS)
     private var span = 0
     private var lastLeft = 0
@@ -618,10 +660,11 @@ abstract class Match(private val context: MatchContext) {
     private fun drawClock() {
         if (left !in lastLeft - 1..lastLeft) span = left
         lastLeft = left
-        if (state != MatchState.PLAYING || left > 3600) return gamers.values.forEach { it.player.hideBossBar(clock) }
+        guard { drawPhase() }
+        if (state != MatchState.PLAYING || left > 3600 || !showsTotal && left > 30) return gamers.values.forEach { it.player.hideBossBar(clock) }
         val seconds = maxOf(0, left)
         val part = (seconds.toFloat() / maxOf(1, span)).coerceIn(0f, 1f)
-        clock.name(mm("<white>残り時間 ${if (seconds <= 10) "<red>" else "<yellow>"}<bold>${time(seconds)}"))
+        clock.name(mm("<white>$clockName ${if (seconds <= 10) "<red>" else "<yellow>"}<bold>${time(seconds)}"))
         clock.progress(part)
         clock.color(if (seconds <= 10) BossBar.Color.RED else if (part <= 0.5f) BossBar.Color.YELLOW else BossBar.Color.GREEN)
         gamers.values.forEach { it.player.showBossBar(clock) }

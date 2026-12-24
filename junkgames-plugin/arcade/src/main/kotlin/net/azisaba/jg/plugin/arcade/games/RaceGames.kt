@@ -552,6 +552,8 @@ class MusicalChairs(c: MatchContext) : Match(c) {
     }
 
     override fun sidebar(g: Gamer) = listOf("<gray>ラウンド <white>$round")
+
+    override fun phase() = if (sitting) Phase("座れ!!", until - ticks) else null
 }
 
 /** Collect presents falling from the sky and carry them home; carried ones can be stolen. */

@@ -123,6 +123,9 @@ abstract class AnswerGame(c: MatchContext, private val rounds: Int, private val 
     private fun normalize(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC).trim().lowercase()
 
     override fun sidebar(g: Gamer) = listOf("<gray>第 <white>$round/$rounds<gray> 問") + ranking()
+
+    override val showsTotal get() = false
+    override fun phase() = if (answers.isEmpty()) null else Phase("第${round}問", until - ticks)
 }
 
 class MathQuiz(c: MatchContext) : AnswerGame(c, 12, 20) {
@@ -152,11 +155,9 @@ class TypingRace(c: MatchContext) : AnswerGame(c, 10, 20) {
     override fun ask() {
         val w = words[round % words.size]
         answers = setOf(w)
-        // zero width spaces keep it from being copied out of the chat
-        val shown = w.toList().joinToString("​")
-        question = "<aqua>$shown</aqua><newline><gray>そのまま打ち込め!"
+        question = "<aqua>$w</aqua><newline><gray>そのまま打ち込め!"
         openAll()
-        tell("<gold>第${round}問: <white>$shown")
+        tell("<gold>第${round}問: <white>$w")
     }
 }
 
@@ -238,6 +239,9 @@ class TrueFalse(c: MatchContext) : Match(c) {
     }
 
     override fun sidebar(g: Gamer) = listOf("<gray>第 <white>${index + 1}<gray> 問")
+
+    override val showsTotal get() = false
+    override fun phase() = if (open || index < 0) null else Phase("第${index + 1}問", until - ticks)
 }
 
 /** Plots to build on, shared by the building games. */
@@ -344,6 +348,9 @@ class BuildBattle(c: MatchContext) : PlotGame(c, 10) {
     }
 
     override fun sidebar(g: Gamer) = listOf("<gray>お題 <yellow>$theme")
+
+    override val clockName get() = "建築の残り時間"
+    override fun phase() = if (showing < 0) null else Phase("作品 ${showing + 1}/${order.size} に投票", voteUntil - ticks)
 }
 
 /** スピードビルダーズ: look for a few seconds, rebuild from memory. The worst copy is out. */
@@ -399,7 +406,6 @@ class SpeedBuilders(c: MatchContext) : PlotGame(c, 3) {
     }
 
     override fun onTick() {
-        if (ticks % 20 == 0) bar(if (building) "<green>あと${(until - ticks) / 20}秒" else "<yellow>消えるまで${(until - ticks) / 20}秒")
         if (ticks < until && !(building && active.all { errors(it) == 0 })) return
         if (!building) {
             building = true
@@ -443,6 +449,9 @@ class SpeedBuilders(c: MatchContext) : PlotGame(c, 3) {
     }
 
     override fun onTimeUp() = finish(alive)
+
+    override val showsTotal get() = false
+    override fun phase() = Phase(if (building) "再現しろ!" else "見本が消えるまで", until - ticks)
 }
 
 /** お絵描き当て: one draws on the wall, the others guess. */
@@ -500,7 +509,6 @@ class DrawAndGuess(c: MatchContext) : Match(c) {
 
     override fun onTick() {
         if (ticks >= until || artist?.id !in gamers) return next()
-        if (ticks % 20 == 0) bar("<yellow>残り${(until - ticks) / 20}秒 <gray>${word.length}文字")
     }
 
     override fun onUse(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) {
@@ -551,6 +559,9 @@ class DrawAndGuess(c: MatchContext) : Match(c) {
     }
 
     override fun sidebar(g: Gamer) = listOf("<gray>描く人 <yellow>${artist?.name ?: "-"}") + ranking()
+
+    override val showsTotal get() = false
+    override fun phase() = Phase("${artist?.name ?: "-"} の絵は? <gray>(${word.length}文字)</gray>", until - ticks)
 }
 
 /** 記憶の道: a path is shown once; walk it from memory or start over. */
@@ -634,4 +645,6 @@ class MemoryPath(c: MatchContext) : Match(c) {
     }
 
     override fun sidebar(g: Gamer) = listOf("<gray>ラウンド <white>$round")
+
+    override fun phase() = Phase(if (showing) "道が消えるまで" else "渡りきるまで", until - ticks)
 }

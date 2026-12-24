@@ -337,7 +337,6 @@ class RussianButtons(c: MatchContext) : Match(c) {
     override fun onTick() {
         val g = turn ?: return
         if (g.id !in gamers || !g.alive) return next()
-        if (ticks % 20 == 0) bar("<yellow>${g.name} <white>${(until - ticks) / 20}秒")
         if (ticks >= until) press(g, buttons.random())
     }
 
@@ -369,6 +368,9 @@ class RussianButtons(c: MatchContext) : Match(c) {
 
     override fun onTimeUp() = finish(alive)
     override fun sidebar(g: Gamer) = listOf("<gray>残りボタン <white>${buttons.size}", "<gray>爆発率 <red>${100 / maxOf(1, buttons.size)}%")
+
+    override val showsTotal get() = false
+    override fun phase() = turn?.let { Phase("${it.name} の番", until - ticks) }
 }
 
 /** 鉱石ラッシュ: dig a cube of ores, deeper ones are better. */
@@ -580,6 +582,8 @@ class ZombieWaves(c: MatchContext) : Match(c) {
 
     override fun onTimeUp() = finish(gamers.values, "ウェーブ ${wave} まで生き残った!")
     override fun sidebar(g: Gamer) = listOf("<gray>ウェーブ <white>$wave", "<gray>敵 <white>${mobs.size + maxOf(0, pending)}") + ranking("キル", 6)
+
+    override fun phase() = if (nextWave > ticks) Phase("次のウェーブまで", nextWave - ticks) else null
 }
 
 /** 色かけ鬼: a colour is called; the last to touch a block of it is out. */
@@ -643,6 +647,8 @@ class ColorRush(c: MatchContext) : Match(c) {
     override fun onSwing(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) = touch(g, e.clickedBlock)
     override fun onTimeUp() = finish(alive)
     override fun sidebar(g: Gamer) = listOf("<gray>ラウンド <white>$round")
+
+    override fun phase() = if (running) Phase("羊毛に触れるまで", until - ticks) else null
 }
 
 /** 巨大化レース: eat cake to grow; the biggest wins, small ones can bite. */

@@ -145,7 +145,6 @@ class BlockParty(c: MatchContext) : FloorGame(c, 8.0) {
     override fun onTick() {
         if (!falling) {
             val rest = phaseEnd - ticks
-            if (rest % 5 == 0) bar("<${target.tag}>${"■".repeat(maxOf(0, rest / 5))}</${target.tag}> <white>${target.label}")
             if (rest <= 0) {
                 falling = true
                 build.fill(-size, FLOOR, -size, size, FLOOR, size) { x, y, z -> Material.AIR.takeIf { build.get(x, y, z) != target.block("CONCRETE") } }
@@ -156,6 +155,8 @@ class BlockParty(c: MatchContext) : FloorGame(c, 8.0) {
     }
 
     override fun sidebar(g: Gamer) = listOf("<gray>ラウンド <white>$round", "<gray>色 <${target.tag}>${target.label}")
+
+    override fun phase() = if (falling) null else Phase("<${target.tag}>■ ${target.label}</${target.tag}> に乗れ!", phaseEnd - ticks)
 }
 
 class AnvilRain(c: MatchContext) : FloorGame(c, 5.0) {

@@ -197,7 +197,6 @@ class PinPull(c: MatchContext) : Match(c) {
     }
 
     override fun onTick() {
-        if (ticks % 20 == 0 && !breakTime) bar("<yellow>残り${(until - ticks) / 20}秒")
         if (breakTime) {
             if (ticks >= until) next()
         } else if (ticks >= until || boards.values.all { it.saved }) {
@@ -221,6 +220,9 @@ class PinPull(c: MatchContext) : Match(c) {
     private companion object {
         const val ROUNDS = 6
     }
+
+    override val showsTotal get() = false
+    override fun phase() = if (breakTime) null else Phase("第${round}問", until - ticks)
 }
 
 /** 街を飲み込む穴: walk over a city as a hole; it grows with what it swallowed, rivals included. */
@@ -387,7 +389,6 @@ class ChickenRace(c: MatchContext) : Match(c) {
     }
 
     override fun onTick() {
-        if (ticks % 20 == 0 && running) bar("<yellow>判定まで ${(until - ticks) / 20}秒")
         if (ticks < until) return
         if (!running) return next()
         running = false
@@ -417,6 +418,9 @@ class ChickenRace(c: MatchContext) : Match(c) {
     private companion object {
         const val ROUNDS = 5
     }
+
+    override val showsTotal get() = false
+    override fun phase() = if (running) Phase("判定まで", until - ticks) else null
 }
 
 /** ブタ競馬: bet on pigs; the slow ones pay better. */
@@ -516,7 +520,6 @@ class PigDerby(c: MatchContext) : Match(c) {
 
     override fun onTick() {
         if (!racing) {
-            if (ticks % 20 == 0) bar("<yellow>出走まで ${(until - ticks) / 20}秒")
             if (ticks < until) return
             racing = true
             title("<green><bold>スタート!", "", 0, 20)
@@ -559,4 +562,7 @@ class PigDerby(c: MatchContext) : Match(c) {
         val STEPS = doubleArrayOf(0.0, 0.0, 0.6, 1.0, 1.6, 3.2)
         const val ROUNDS = 5
     }
+
+    override val showsTotal get() = false
+    override fun phase() = if (racing) null else Phase("出走まで", until - ticks)
 }

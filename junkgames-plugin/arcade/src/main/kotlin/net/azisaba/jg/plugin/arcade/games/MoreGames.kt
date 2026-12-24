@@ -356,6 +356,8 @@ class WordWolf(c: MatchContext) : Match(c) {
     }
 
     override fun sidebar(g: Gamer) = listOf(if (voting) "<red>投票中 <white>${votes.size}/${gamers.size}" else "<yellow>話し合い中")
+
+    override val clockName get() = if (voting) "投票" else "話し合い"
 }
 
 /** 反射神経: click when it turns green, not before. */
@@ -736,7 +738,6 @@ class TheWalls(c: MatchContext) : ChestGame(c) {
 
     override fun onSecond() {
         val rest = prepare - (spec.seconds - left)
-        if (rest > 0) return bar("<yellow>壁が消えるまで ${rest}秒")
         if (rest == 0) {
             open = true
             pvp = true
@@ -758,4 +759,6 @@ class TheWalls(c: MatchContext) : ChestGame(c) {
     }
 
     override fun sidebar(g: Gamer) = sides.map { s -> "${s.label} <white>${alive.count { it.team === s }}人" }
+
+    override fun phase() = Phase("壁が消えるまで", (prepare - (spec.seconds - left)) * 20)
 }
