@@ -12,7 +12,7 @@ class GamesTest {
     @Test
     fun `ids are unique and usable as commands`() {
         assertEquals(GAMES.size, GAMES.map { it.id }.toSet().size)
-        GAMES.forEach { assertTrue(it.id.matches(Regex("[a-z]+")), it.id) }
+        GAMES.forEach { assertTrue(it.id.matches(Regex("[a-z][a-z0-9]*")), it.id) }
     }
 
     @Test

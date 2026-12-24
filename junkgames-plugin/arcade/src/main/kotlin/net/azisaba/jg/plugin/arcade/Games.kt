@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.arcade
 import net.azisaba.jg.plugin.arcade.games.*
 import org.bukkit.Material
 
+private const val AD = "広告のアレ"
 private const val SURVIVAL = "サバイバル"
 private const val PVP = "PvP"
 private const val ACTION = "アクション"
@@ -13,6 +14,22 @@ private const val PARTY = "パーティー"
 
 /** Every game of the pack, in the order of the selection screen. */
 val GAMES: List<GameSpec> = listOf(
+    GameSpec("crowdrun", "仲間を増やせ!", Material.PLAYER_HEAD, AD, 1, 8, 180, "左右のゲートを選んで仲間を増やす、広告のアレ", "自分の人数だけ自分に見えない", "数字は撃つと増える") { CrowdRun(it) },
+    GameSpec("pinpull", "ピン抜き", Material.TRIPWIRE_HOOK, AD, 1, 8, 400, "広告でよく見る、王様を助けるアレ", "ピンを抜く順番を考えて金を届けろ") { PinPull(it) },
+    GameSpec("holecity", "街を飲み込む穴", Material.BLACK_CONCRETE, AD, 1, 10, 120, "広告でよく見る、穴が街を食べるアレ", "食べるほど大きくなり、小さい穴も飲み込める") { HoleCity(it) },
+    GameSpec("numbertower", "数字の塔", Material.RED_TERRACOTTA, AD, 1, 8, 420, "自分より小さい数字を倒すと足し算で強くなる", "下から順に、全部の部屋を片付けろ") { NumberTower(it) },
+    GameSpec("watersort", "水の色分け", Material.POTION, AD, 1, 8, 600, "試験管の水を移して色をそろえろ", "スニークで最初からやり直し") { WaterSort(it) },
+    GameSpec("parkingjam", "駐車場脱出", Material.MINECART, AD, 1, 8, 420, "前が空いている車から順に出発させろ", "ふさがっている車を押すと1秒動けない") { ParkingJam(it) },
+    GameSpec("tripletiles", "3つ消し", Material.MELON, AD, 1, 8, 480, "同じ絵を3つ集めて消せ", "トレイが7つ埋まったら失敗") { TripleTiles(it) },
+    GameSpec("merge2048", "2048", Material.YELLOW_CONCRETE, AD, 1, 8, 150, "同じ数字をくっつけて大きくしろ", "盤の上下左右を見てクリックで寄せる") { Merge2048(it) },
+    GameSpec("cookies", "クッキー工場", Material.COOKIE, AD, 1, 8, 150, "連打して稼いで設備を買ってまた稼ぐ", "金色のクッキーを見逃すな") { CookieFactory(it) },
+    GameSpec("powerwash", "高圧洗浄", Material.PRISMARINE_SHARD, AD, 1, 8, 90, "見るだけで泥が落ちる", "一番たくさんきれいにした人の勝ち") { PowerWash(it) },
+    GameSpec("stacktower", "積み上げタワー", Material.BRICK, AD, 1, 8, 120, "ぴったり重なる瞬間にクリック", "はみ出した分は切り落とされる") { StackTower(it) },
+    GameSpec("helix", "ヘリックスジャンプ", Material.SLIME_BALL, AD, 1, 16, 180, "すき間から下へ下へ", "赤い床を踏むと2階上に戻される") { HelixDrop(it) },
+    GameSpec("bridgerace", "橋づくり競走", Material.LADDER, AD, 1, 8, 300, "自分の色のブロックを拾って階段を作れ", "一番上まで登った人の勝ち") { BridgeRace(it) },
+    GameSpec("fishtank", "数字の魚", Material.TROPICAL_FISH, AD, 1, 12, 150, "自分より小さい数字の魚を食べて大きくなれ", "大きい魚からは逃げろ") { FishTank(it) },
+    GameSpec("oddoneout", "間違い探し", Material.SPYGLASS, AD, 1, 8, 240, "1つだけ違うブロックを探せ", "99%の人が解けない…かもしれない") { OddOneOut(it) },
+
     GameSpec("chestsurvival", "チェストサバイバル", Material.CHEST, SURVIVAL, 2, 24, 600, "島を走り回ってチェストから装備を集めろ", "倒された人は墓になり、持ち物を漁れる", "ボーダーが縮む前に最後の1人になれ") { SurvivalGames(it) },
     GameSpec("skywars", "スカイウォーズ", Material.ENDER_PEARL, SURVIVAL, 2, 12, 480, "空の島から橋を架けて最後の1人になれ", "中央の島には良いチェストがある") { SkyWars(it) },
     GameSpec("bedwars", "ベッドウォーズ", Material.RED_BED, SURVIVAL, 2, 16, 1200, "ベッドがある限り何度でも復活できる", "資源を集めて買い物し、敵のベッドを壊せ") { BedWars(it) },
@@ -72,9 +89,6 @@ val GAMES: List<GameSpec> = listOf(
     GameSpec("animalcount", "動物カウント", Material.PIG_SPAWN_EGG, BRAIN, 1, 16, 400, "通り過ぎる動物の数を数えて答えろ") { AnimalCount(it) },
     GameSpec("memorypath", "記憶の道", Material.FILLED_MAP, BRAIN, 2, 12, 400, "一瞬だけ見える道を覚えて渡れ") { MemoryPath(it) },
 
-    GameSpec("crowdrun", "仲間を増やせ!", Material.PLAYER_HEAD, PARTY, 1, 8, 180, "左右のゲートを選んで仲間を増やす、広告のアレ", "自分の人数だけ自分に見えない", "数字は撃つと増える") { CrowdRun(it) },
-    GameSpec("pinpull", "ピン抜き", Material.TRIPWIRE_HOOK, PARTY, 1, 8, 400, "広告でよく見る、王様を助けるアレ", "ピンを抜く順番を考えて金を届けろ") { PinPull(it) },
-    GameSpec("holecity", "街を飲み込む穴", Material.BLACK_CONCRETE, PARTY, 1, 10, 120, "広告でよく見る、穴が街を食べるアレ", "食べるほど大きくなり、小さい穴も飲み込める") { HoleCity(it) },
     GameSpec("chickenrace", "チキンレース", Material.BLUE_ICE, PARTY, 1, 18, 180, "氷の上を滑って崖のギリギリで止まれ", "落ちたら0点") { ChickenRace(it) },
     GameSpec("pigderby", "ブタ競馬", Material.PORKCHOP, PARTY, 1, 20, 300, "コインを賭けて1着のブタを当てろ", "遅そうなブタほど倍率が高い") { PigDerby(it) },
     GameSpec("orders", "注文ラッシュ", Material.BARREL, PARTY, 1, 14, 120, "注文の品を集めて納品しまくれ") { OrderRush(it) },
