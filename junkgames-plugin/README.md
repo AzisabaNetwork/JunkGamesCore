@@ -6,7 +6,7 @@ JunkGames で使う個別のプラグインはここに置きます。プラグ�
 |---|---|---|
 | [`sample/`](sample) | JunkGamesSample | ブロックを追加するプラグインのひな形 |
 | [`sdk-sample/`](sdk-sample) | JunkGamesSdkSample | SDK でゲームを作るときのひな形 |
-| [`arcade/`](arcade) | JunkArcade | ミニゲーム詰め合わせ（55 個） |
+| [`arcade/`](arcade) | JunkArcade | ミニゲーム詰め合わせ（56 個） |
 | [`junk-survival/`](junk-survival) | JunkSurvival | めちゃくちゃサバイバル |
 | [`parkour/`](parkour) | Parkour | アスレチック |
 | [`random-sound/`](random-sound) | RandomSound | ランダムに音が鳴る |

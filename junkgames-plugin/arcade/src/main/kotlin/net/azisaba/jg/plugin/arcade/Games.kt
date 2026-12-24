@@ -63,6 +63,7 @@ val GAMES: List<GameSpec> = listOf(
     GameSpec("scramble", "並べ替えクイズ", Material.NAME_TAG, BRAIN, 1, 16, 400, "バラバラの文字を並べ替えて当てろ") { WordScramble(it) },
     GameSpec("memorypath", "記憶の道", Material.FILLED_MAP, BRAIN, 2, 12, 400, "一瞬だけ見える道を覚えて渡れ") { MemoryPath(it) },
 
+    GameSpec("crowdrun", "仲間を増やせ!", Material.PLAYER_HEAD, PARTY, 1, 8, 180, "左右のゲートを選んで仲間を増やす、広告のアレ", "自分の人数だけ自分に見えない", "数字は撃つと増える") { CrowdRun(it) },
     GameSpec("presents", "プレゼント強盗", Material.RED_SHULKER_BOX, PARTY, 2, 14, 180, "プレゼントを集めて拠点に持ち帰れ", "殴ると相手から奪える") { PresentHeist(it) },
     GameSpec("chairs", "椅子取りゲーム", Material.MINECART, PARTY, 2, 16, 400, "音楽が止まったらトロッコに座れ") { MusicalChairs(it) },
     GameSpec("colorrush", "色さがし", Material.LIME_WOOL, PARTY, 2, 16, 300, "言われた色の羊毛に触れろ", "最後の1人は脱落") { ColorRush(it) },

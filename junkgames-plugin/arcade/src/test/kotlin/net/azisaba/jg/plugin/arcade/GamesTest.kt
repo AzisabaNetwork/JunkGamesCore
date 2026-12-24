@@ -1,5 +1,7 @@
 package net.azisaba.jg.plugin.arcade
 
+import net.azisaba.jg.plugin.arcade.games.GateOp
+import net.azisaba.jg.plugin.arcade.games.GateOp.Kind
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -26,5 +28,16 @@ class GamesTest {
         val list = listOf(1 to "a", 0 to "never", 3 to "b")
         val seen = (1..500).map { list.weighted() }.toSet()
         assertEquals(setOf("a", "b"), seen)
+    }
+
+    @Test
+    fun `gates change a crowd as they say`() {
+        assertEquals(20, GateOp(Kind.TIMES, 2).apply(10))
+        assertEquals(5, GateOp(Kind.DIVIDE, 2).apply(11))
+        assertEquals(0, GateOp(Kind.ADD, -30).apply(10))
+        assertEquals(GateOp.MAX, GateOp(Kind.TIMES, 3).apply(9000))
+        // shooting turns a loss into a gain, but does not touch factors
+        assertEquals("+1", GateOp(Kind.ADD, -4).shot(5).label)
+        assertEquals(GateOp(Kind.DIVIDE, 2), GateOp(Kind.DIVIDE, 2).shot(5))
     }
 }
