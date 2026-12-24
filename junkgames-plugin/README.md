@@ -9,6 +9,7 @@ JunkGames で使う個別のプラグインはここに置きます。プラグ�
 | [`arcade/`](arcade) | JunkArcade | ミニゲーム詰め合わせ（83 個） |
 | [`junk-survival/`](junk-survival) | JunkSurvival | めちゃくちゃサバイバル |
 | [`parkour/`](parkour) | Parkour | アスレチック |
+| [`quick-menu/`](quick-menu) | JunkGamesQuickMenu | G キーと ESC メニューから遊べるようにする |
 | [`random-sound/`](random-sound) | RandomSound | ランダムに音が鳴る（リズムワールド） |
 
 JunkArcade、JunkSurvival、Parkour、RandomSound は SDK のゲームなので、`/jg` の選択画面に出てきます。
@@ -33,7 +34,7 @@ jar は `junkgames-plugin/my-game/build/libs/` にできます。全プラグイ
 
 ## 守ってほしいこと
 
-- `plugin.yml` には `depend: [JunkGamesCore]` を書いてください。Kotlin の標準ライブラリと `junkgames-api` は JunkGamesCore に入っているものを使います。自分の jar に Kotlin を入れてしまうと、API の関数型が別のクラス扱いになって動きません。
+- `plugin.yml` には `depend: [JunkGamesCore]` を書いてください（`quick-menu` だけは起動の仕組みの都合で例外です）。Kotlin の標準ライブラリと `junkgames-api` は JunkGamesCore に入っているものを使います。自分の jar に Kotlin を入れてしまうと、API の関数型が別のクラス扱いになって動きません。
 - コマンドと権限は `plugin.yml` に書いて、`getCommand("...")!!.setExecutor(...)` でつなぎます。Brigadier の `registerCommand` だけで登録するのはやめてください。
 - ブロックを足すときは `BlockBuilder` に `.owner(name)` を付けます。こうしておくと、プラグインが無効になったときにブロックも外れます。
 - 追加したブロックを使うゲームを同梱するなら、そのゲームの `requires.addons` にプラグイン名を書きます。

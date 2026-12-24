@@ -1,0 +1,13 @@
+name: JunkGamesQuickMenu
+version: '${version}'
+main: net.azisaba.jg.plugin.quickmenu.QuickMenu
+bootstrapper: net.azisaba.jg.plugin.quickmenu.QuickMenuBootstrap
+api-version: '26.3'
+description: G キーと ESC メニューから JunkGames のメニューを開けるようにする
+authors: [ AzisabaNetwork ]
+dependencies:
+  server:
+    JunkGamesCore:
+      load: BEFORE
+      required: true
+      join-classpath: false
