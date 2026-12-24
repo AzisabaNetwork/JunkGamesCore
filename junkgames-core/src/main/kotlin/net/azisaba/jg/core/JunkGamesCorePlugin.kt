@@ -24,6 +24,8 @@ import net.azisaba.jg.core.command.JunkGamesCommand
 import net.azisaba.jg.core.command.PlayCommand
 import net.azisaba.jg.core.hub.Hub
 import net.azisaba.jg.core.hub.HubListener
+import net.azisaba.jg.core.server.PauseMenuLinks
+import net.azisaba.jg.core.command.PartyCommand
 import net.azisaba.jg.sdk.JunkGamesSdk
 import net.azisaba.jg.core.command.SimpleCommand
 import net.azisaba.jg.core.config.CoreConfig
@@ -72,6 +74,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
     private lateinit var mapEditor: MapEditor
     private lateinit var restart: RestartScheduler
     private lateinit var gcWatchdog: GcWatchdog
+    private var pauseMenuLinks: PauseMenuLinks? = null
     private val reloadPending = AtomicBoolean(false)
     @Volatile private var started = false
 
@@ -113,11 +116,14 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
 
         server.pluginManager.registerEvents(ArenaListener(this), this)
         server.pluginManager.registerEvents(HubListener(this, hub), this)
+        server.pluginManager.registerEvents(hub.menu, this)
+        hub.plaza?.let { server.pluginManager.registerEvents(it, this) }
         server.pluginManager.registerEvents(mapEditor, this)
         // commands are declared in plugin.yml
         bind("play", PlayCommand(this))
         bind("leave", LeaveCommand(this))
         bind("junkgames", JunkGamesCommand(this))
+        bind("party", PartyCommand(this))
         bind("jgadmin", AdminCommand(this))
         bind("jgmap", MapCommand(mapEditor))
 
@@ -136,6 +142,8 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
         votes.hookVotifier()
         bind("help", HelpCommand(this))
         bind("wiki", WikiCommand(this))
+        val links = PauseMenuLinks(this).also { it.add() }
+        pauseMenuLinks = links
         bind("ngword", NgWordCommand(this, ngWords))
         bind("vote", VoteCommand(this, votes))
         bind("debugvote", DebugVoteCommand(votes))
@@ -150,6 +158,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
             selectProviders() // pick up Native Providers registered by the server fork or other plugins
             capabilities.get(net.azisaba.jg.platform.WorldProvider::class.java)?.cleanupOrphans()
             started = true
+            hub.plaza?.open()
             reloadDefinitions {
                 definitions.maps().mapNotNull { it.map }.forEach { instances.refillPool(it) }
                 exportBlocks()
@@ -164,6 +173,8 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
 
     override fun onDisable() {
         if (!::outbox.isInitialized) return
+        pauseMenuLinks?.remove()
+        hub.plaza?.close()
         if (::gcWatchdog.isInitialized) gcWatchdog.unregister()
         runCatching { mapEditor.shutdown() }.onFailure { logger.log(Level.SEVERE, "map editor shutdown", it) }
         runCatching { instances.shutdown() }.onFailure { logger.log(Level.SEVERE, "instance shutdown", it) }

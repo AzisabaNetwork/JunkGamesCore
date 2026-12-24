@@ -13,7 +13,7 @@ import org.bukkit.entity.Player
 import java.nio.file.Files
 
 private val MM = MiniMessage.miniMessage()
-private fun CommandSender.msg(m: String) = sendMessage(MM.deserialize("<dark_aqua>[JG]</dark_aqua> $m"))
+internal fun CommandSender.msg(m: String) = sendMessage(MM.deserialize("<dark_aqua>[JG]</dark_aqua> $m"))
 private fun esc(s: String) = MM.escapeTags(s)
 
 /** `/play <game> [map]` (spec §8.2) */
@@ -229,4 +229,19 @@ class JunkGamesCommand(private val core: JunkGamesCorePlugin) : SimpleCommand() 
         2 -> core.definitions.game(args[0])?.compiled?.let { g -> core.definitions.compatibleMaps(g).map { it.id } }.orEmpty()
         else -> emptyList()
     }
+}
+
+/** `/party [player | leave]`: the party menu, a quick invitation, or leaving. */
+class PartyCommand(private val core: JunkGamesCorePlugin) : SimpleCommand() {
+    override fun execute(sender: CommandSender, args: Array<String>) {
+        val p = sender as? Player ?: return
+        when (val arg = args.firstOrNull()) {
+            null -> core.hub.menu.party(p)
+            "leave" -> core.hub.parties.leave(p, "が抜けました")
+            else -> core.hub.parties.invite(p, org.bukkit.Bukkit.getPlayerExact(arg) ?: return p.msg("<red>${esc(arg)} はオンラインではありません"))
+        }
+    }
+
+    override fun suggest(sender: CommandSender, args: Array<String>): List<String> =
+        if (args.size == 1) org.bukkit.Bukkit.getOnlinePlayers().filter { it != sender }.map { it.name } + "leave" else emptyList()
 }

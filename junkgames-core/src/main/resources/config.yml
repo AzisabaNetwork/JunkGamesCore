@@ -17,6 +17,13 @@ lobby:
   z: 0.5
   yaw: 0
   pitch: 0
+  # The lobby plaza with guides and a podium, built and run by the plugin.
+  #   auto: in an empty lobby only (nothing is ever built over an existing one)
+  #   never: no plaza
+  plaza: auto
+
+# The game selection screen: dialog (search, categories, details) or chest (the classic inventory).
+menu: dialog
 
 # Teleport players to the lobby spawn when they join the server (0.x behaviour).
 teleport-to-lobby-on-join: true
@@ -48,6 +55,7 @@ warm-pool: {}
 # Commands players may use while in a match.
 allowed-commands-in-game:
   - leave
+  - party
   - help
   - wiki
   - vote

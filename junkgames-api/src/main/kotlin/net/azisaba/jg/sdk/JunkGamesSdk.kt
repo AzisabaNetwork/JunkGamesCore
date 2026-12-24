@@ -1,8 +1,11 @@
 package net.azisaba.jg.sdk
 
+import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.World
 import org.bukkit.entity.Player
+import org.bukkit.plugin.Plugin
+import java.util.UUID
 
 /**
  * The hub side of JunkGamesCore, as seen by SDK games (formerly the `JunkGames` plugin class).
@@ -32,6 +35,9 @@ interface JunkGamesSdk {
     /** Connects a player to a game (same as clicking it in the selection screen). */
     fun connect(player: Player, game: IJunkGame)
 
+    /** Shows [board] in the ranking menu and, in turn with others, on the podium of the lobby. */
+    fun addLeaderboard(board: Leaderboard)
+
     companion object {
         @Volatile
         private var instance: JunkGamesSdk? = null
@@ -48,4 +54,13 @@ interface JunkGamesSdk {
             instance = sdk
         }
     }
+}
+
+/**
+ * A ranking of players. [top] is asked for the best ones, best first, whenever it is shown; it runs
+ * on the main thread and should answer from memory. Removed when [owner] is disabled.
+ */
+class Leaderboard(val owner: Plugin, val id: String, val title: Component, val top: () -> List<Place>) {
+    /** @property value what they reached, ready to be shown */
+    class Place(val id: UUID, val name: String, val value: Component)
 }

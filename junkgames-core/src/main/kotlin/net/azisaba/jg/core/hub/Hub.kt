@@ -6,6 +6,7 @@ import net.azisaba.jg.core.Core
 import net.azisaba.jg.core.provider.paper.VoidGenerator
 import net.azisaba.jg.sdk.IJunkGame
 import net.azisaba.jg.sdk.JunkGamesSdk
+import net.azisaba.jg.sdk.Leaderboard
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
@@ -38,6 +39,13 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
 
     // ---------------------------------------------------------------- lobby
 
+    /** The generated lobby, or null on servers with their own one. */
+    var plaza: Plaza? = null
+        private set
+    val menu = HubMenu(this)
+    val parties = Parties(this)
+    val leaderboards = CopyOnWriteArrayList<Leaderboard>()
+
     /** Loads (or creates) the lobby world and spawn. Main thread, on enable. */
     fun setupLobby() {
         val c = plugin.config
@@ -58,13 +66,14 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
             Location(lobbyWorld, s.getDouble("x"), s.getDouble("y"), s.getDouble("z"), s.getDouble("yaw").toFloat(), s.getDouble("pitch").toFloat())
         } else lobbyWorld.spawnLocation
         if (created) {
-            // a fresh void lobby: give the spawn something to stand on
+            // a void lobby: give the spawn something to stand on
             val b = spawn.block.getRelative(0, -1, 0)
             for (dx in -3..3) for (dz in -3..3) {
                 val t = b.getRelative(dx, 0, dz)
                 if (t.type.isAir) t.type = Material.SMOOTH_STONE
             }
         }
+        plaza = Plaza.prepare(this, spawn, c.getString("lobby.plaza", "auto")!!)
         JunkGames.lobby = lobbyWorld
         JunkGames.spawn = spawn
     }
@@ -107,8 +116,17 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
     override fun getJunkGames(): List<IJunkGame> = games.sortedBy { it.priority }
 
     override fun openMenu(player: Player) {
-        JunkGamesMenu(this, player)
+        if (plugin.config.getString("menu", "dialog") == "chest") JunkGamesMenu(this, player) else menu.home(player)
     }
+
+    override fun addLeaderboard(board: Leaderboard) {
+        leaderboards.removeIf { it.id == board.id }
+        leaderboards += board
+    }
+
+    /** Whether [player] is in the middle of a game and must not be pulled out of it. */
+    fun isBusy(player: Player): Boolean =
+        core.instances.byPlayer(player.uniqueId) != null || getJunkGame(player)?.isPlayer(player) == true
 
     override fun connect(player: Player, game: IJunkGame) {
         if (game.isPlayer(player)) {
@@ -116,6 +134,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
             return
         }
         game.onJunkGameCommand(player)
+        parties.follow(player) { connect(it, game) }
     }
 
     // ---------------------------------------------------------------- selection screen entries
@@ -126,17 +145,34 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
         val priority: Int,
         val stack: ItemStack,
         val favicon: Material,
+        category: String,
+        val name: Component,
+        val waiting: () -> Int,
+        /** The details page. */
+        val about: (Player) -> List<Component>,
         val isPlaying: (Player) -> Boolean,
         val playerCount: () -> Int,
         val connect: (Player) -> Unit,
-    )
+    ) {
+        /** A game can be in several categories, separated by spaces. */
+        val categories: List<String> = category.split(' ').filter { it.isNotBlank() }.ifEmpty { listOf("その他") }
+    }
+
+    /** Games by category, in the order of the selection screen. */
+    fun entriesByCategory(): Map<String, List<Entry>> {
+        val all = entries()
+        return all.flatMap { it.categories }.distinct().associateWith { c -> all.filter { c in it.categories } }
+    }
 
     fun entries(): List<Entry> {
         val out = ArrayList<Entry>()
         for (g in games) {
             if ((g as? Plugin)?.isEnabled == false) continue
             // like 0.x, the screen runs the game's connect command (so other plugins can hook it)
-            out += Entry(g.getName(), g.priority, g.stack, g.favicon, { g.isPlayer(it) }, { g.players.size }) { p ->
+            out += Entry(
+                g.getName(), g.priority, g.stack, g.favicon, g.category, g.displayName, { g.waitingPlayers }, { p -> g.lore + g.about(p) },
+                { g.isPlayer(it) }, { g.players.size },
+            ) { p ->
                 p.performCommand("$COMMAND_PREFIX:${g.getName().lowercase()}")
             }
         }
@@ -160,10 +196,13 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
                 }
             }
             out += Entry(
-                c.id, m.priority, stack, favicon,
+                c.id, m.priority, stack, favicon, m.category.ifBlank { "ミニゲーム" }, Component.text(m.displayName, NamedTextColor.GREEN), { 0 }, { stack.lore().orEmpty().drop(2) },
                 { p -> core.instances.byPlayer(p.uniqueId)?.compiled?.id == c.id },
                 { core.instances.all().filter { it.compiled.id == c.id }.sumOf { it.players().size } },
-                { p -> core.instances.join(p, c.id, null) },
+                { p ->
+                    core.instances.join(p, c.id, null)
+                    parties.follow(p) { core.instances.join(it, c.id, null) }
+                },
             )
         }
         return out.sortedBy { it.priority }

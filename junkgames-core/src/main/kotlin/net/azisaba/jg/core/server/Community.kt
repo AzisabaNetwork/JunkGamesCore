@@ -325,3 +325,18 @@ class DebugVoteCommand(private val votes: Votes) : SimpleCommand() {
     override fun suggest(sender: CommandSender, args: Array<String>): List<String> =
         if (args.size == 1) Bukkit.getOnlinePlayers().map { it.name } else emptyList()
 }
+
+/** The Wiki and vote sites as buttons of the pause menu ("サーバーリンク"). */
+class PauseMenuLinks(private val plugin: org.bukkit.plugin.Plugin) {
+    private val added = ArrayList<org.bukkit.ServerLinks.ServerLink>()
+
+    fun add() {
+        for ((section, suffix) in listOf("links.wiki" to "", "vote.sites" to " で投票")) {
+            val links = plugin.config.getConfigurationSection(section) ?: continue
+            for (name in links.getKeys(false)) runCatching { added += org.bukkit.Bukkit.getServerLinks().addLink(Component.text(name + suffix), java.net.URI.create(links.getString(name).orEmpty())) }
+                .onFailure { plugin.logger.warning("リンク $name の URL が正しくありません") }
+        }
+    }
+
+    fun remove() = added.forEach { org.bukkit.Bukkit.getServerLinks().removeLink(it) }
+}

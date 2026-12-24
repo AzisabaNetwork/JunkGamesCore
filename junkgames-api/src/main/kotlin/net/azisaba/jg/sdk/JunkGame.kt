@@ -62,6 +62,12 @@ interface IJunkGame {
      */
     fun onJunkGameLeave(player: Player): Boolean = false
 
+    /** Players of a match that has not started yet, so that others can be told to join. */
+    val waitingPlayers: Int get() = 0
+
+    /** Extra lines about the game for [player] (personal best …), shown before joining. */
+    fun about(player: Player): List<Component> = emptyList()
+
     fun call(event: JunkGameEvent)
 
     operator fun contains(world: World): Boolean

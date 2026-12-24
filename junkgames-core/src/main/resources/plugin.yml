@@ -25,6 +25,11 @@ commands:
     description: ミニゲーム・待ち列から退出する
     usage: /<command>
     permission: junkgames.play
+  party:
+    description: パーティーを組んで一緒にゲームに入る（引数なしでメニュー）
+    usage: /<command> [プレイヤー | leave]
+    aliases: [ pt ]
+    permission: junkgames.play
   jgadmin:
     description: JunkGames の管理
     usage: /<command> <list|info|instances|start|stop|debug|reload|validate|export-blocks|providers|errors>

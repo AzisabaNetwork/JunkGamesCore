@@ -48,6 +48,7 @@ class HubListener(private val core: Core, private val hub: Hub) : Listener {
     fun onQuit(e: BukkitQuitEvent) {
         Typing.cancel(e.player)
         core.instances.onQuit(e.player)
+        hub.parties.leave(e.player, "がサーバーを抜けました")
         hub.getJunkGame(e.player.world)?.call(PlayerQuitEvent(e.player))
     }
 
@@ -127,5 +128,6 @@ class HubListener(private val core: Core, private val hub: Hub) : Listener {
     @EventHandler
     fun onPluginDisable(e: PluginDisableEvent) {
         (e.plugin as? IJunkGame)?.let { hub.unregister(it) }
+        hub.leaderboards.removeIf { it.owner === e.plugin }
     }
 }
