@@ -41,6 +41,7 @@ class SessionListener(private val game: ParkourGame) : JunkGameListener {
     fun onQuit(e: PlayerQuitEvent) = leave(e.player)
 
     fun enter(p: Player) {
+        game.generated.prepare(p.location)
         val user = game.users[p]
         if (user.savedInventory == null) user.savedInventory = p.inventory.contents.toList()
         p.inventory.clear()
@@ -105,6 +106,7 @@ class CourseListener(private val game: ParkourGame) : Listener {
         val p = e.player
         if (!game.inParkourWorld(to.world)) return
         val user = game.users[p]
+        if (game.generated.fallen(to)) return onFall(p, user)
         val courses = game.courses
 
         val start = courses.regionAt(to, CourseRegion.Kind.START)
@@ -117,10 +119,27 @@ class CourseListener(private val game: ParkourGame) : Listener {
         if (check !== user.currentCheckArea) {
             val entered = check != null && user.currentCheckArea == null
             user.currentCheckArea = check
-            if (check != null && entered) p.play(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 2f, 2f)
+            if (check != null && entered) {
+                p.play(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 2f, 2f)
+                if (check.course.generated && user.playingCourse === check.course) p.actionBar("§aFキーでチェックポイントを設定できます", "§aPress F to set a checkpoint")
+            }
             if (check == null) p.play(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 2f, 0.5f)
             game.hotbar.update(p, HotbarItem.CHECKPOINT_TELEPORTER) // glows inside a check area
         }
+    }
+
+    /** Off a generated course: back to the latest checkpoint, or to the start. */
+    private fun onFall(p: Player, user: User) {
+        val course = user.currentCourse?.takeIf { it.generated }
+        val checkpoint = course?.let { user.latestCheckpoint(it) }?.second?.toLocation()?.takeIf { user.playingCourse === course }
+        if (checkpoint == null) {
+            // from the beginning, with the clock at zero
+            user.playingCourse = null
+            user.startTime = 0
+        }
+        p.velocity = org.bukkit.util.Vector()
+        p.fallDistance = 0f
+        p.teleport(checkpoint ?: course?.spawn?.toLocation() ?: game.generated.lobby)
     }
 
     private fun onStart(p: Player, user: User, course: Course) {
@@ -159,6 +178,7 @@ class CourseListener(private val game: ParkourGame) : Listener {
                 )
             } else {
                 announce("$color§l${p.name}さんが${name}を${formatTime(time)}でクリアしました！", "$color§l${p.name} cleared $name in ${formatTime(time)}!")
+                if (best != null) p.chat("§7自己最高記録 §b${formatTime(best)} §7まであと §e${formatTime(time - best)}", "§e${formatTime(time - best)} §7behind your personal best of §b${formatTime(best)}")
             }
         } else {
             announce("$color§l${p.name}さんが${name}をクリアしました！", "$color§l${p.name} cleared $name!")
@@ -214,6 +234,7 @@ class CourseListener(private val game: ParkourGame) : Listener {
     fun onTeleport(e: PlayerTeleportEvent) {
         val p = e.player
         if (!game.inParkourWorld(e.to.world)) return
+        game.generated.prepare(e.to)
         game.server.scheduler.runTask(game, Runnable {
             if (!p.isOnline || !game.isPlayer(p)) return@Runnable
             val user = game.users[p]

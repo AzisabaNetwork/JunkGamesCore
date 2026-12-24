@@ -36,6 +36,8 @@ class ParkourGame : JunkGame() {
         private set
     lateinit var users: Users
         private set
+    lateinit var generated: GeneratedCourses
+        private set
     lateinit var hotbar: Hotbar
         private set
     lateinit var hats: List<Hat>
@@ -62,6 +64,7 @@ class ParkourGame : JunkGame() {
         config.getStringList("parkour-worlds").forEach { addWorld(it) }
         courses = Courses(this).also { it.load() }
         users = Users(this)
+        generated = GeneratedCourses(this).also { it.setup() }
         hotbar = Hotbar(this)
         hats = Hat.loadAll(this)
         selections = Selections(this)
@@ -105,7 +108,7 @@ class ParkourGame : JunkGame() {
     /** The lobby of the parkour worlds ("ロビーにテレポートする"). */
     fun lobby(): Location? {
         Pos.parse(config.getString("lobby"))?.toLocation()?.let { return it }
-        return worlds.firstOrNull()?.spawnLocation ?: config.getStringList("parkour-worlds").firstNotNullOfOrNull { Bukkit.getWorld(it) }?.spawnLocation
+        return config.getStringList("parkour-worlds").firstNotNullOfOrNull { Bukkit.getWorld(it) }?.spawnLocation ?: generated.lobby
     }
 
     fun inParkourWorld(world: World): Boolean = contains(world)

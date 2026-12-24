@@ -48,6 +48,12 @@ class Courses(private val plugin: ParkourGame) {
         return course
     }
 
+    /** Puts [course] in the place of the one with the same name. */
+    fun replace(course: Course) {
+        courses[course.name]?.let { unindex(it) }
+        put(course)
+    }
+
     fun delete(course: Course) {
         unindex(course)
         courses.remove(course.name)

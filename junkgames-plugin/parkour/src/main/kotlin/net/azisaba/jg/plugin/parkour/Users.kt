@@ -158,6 +158,8 @@ class Users(private val plugin: ParkourGame) {
     val folder = File(plugin.dataFolder, "Users")
     private val users = HashMap<UUID, User>()
 
+    val loaded: Collection<User> get() = users.values
+
     operator fun get(player: Player): User = get(player.uniqueId)
 
     operator fun get(uuid: UUID): User = users.getOrPut(uuid) {

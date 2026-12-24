@@ -48,6 +48,9 @@ class CourseRegion(val course: Course, val kind: Kind, val region: BlockRegion) 
  */
 class Course(val name: String) {
     var enabled = false
+
+    /** Made by [GeneratedCourses], which decides everything but records, rewards and [enabled]. */
+    var generated = false
     var category = CourseCategory.NORMAL
     var borderColor = Rgb(0, 0, 0)
     var region = BlockRegion("world", 0, 0, 0, 0, 0, 0)
@@ -93,6 +96,7 @@ class Course(val name: String) {
     fun save(yaml: YamlConfiguration) {
         val origin = region.origin
         yaml.set("Enable", enabled)
+        if (generated) yaml.set("Generated", CourseGenerator.VERSION)
         yaml.set("Category", category.name)
         yaml.set("Origin", origin.serialize())
         yaml.set("Region", region.relativeTo(origin).serialize())
@@ -117,6 +121,7 @@ class Course(val name: String) {
         /** Reads what [save] writes. */
         fun load(name: String, yaml: YamlConfiguration): Course = Course(name).apply {
             enabled = yaml.getBoolean("Enable")
+            generated = yaml.contains("Generated")
             category = CourseCategory.parse(yaml.getString("Category")) ?: CourseCategory.NORMAL
             RANKED.matchEntire(plainName)?.let { category = CourseCategory.valueOf(it.groupValues[1].uppercase()) }
             val origin = Pos.parse(yaml.getString("Origin")) ?: Pos("world", 0.0, 0.0, 0.0)
@@ -132,6 +137,7 @@ class Course(val name: String) {
                 }
             }
             timeAttack = yaml.getBoolean("Time attack")
+            val outdated = generated && yaml.getInt("Generated") != CourseGenerator.VERSION
             rewards = (yaml.getString("Rewards") ?: "0,0").split(',').mapNotNull { it.trim().toIntOrNull() }.ifEmpty { listOf(0, 0) }.toIntArray()
             description = yaml.getString("Description") ?: ""
             // records are "uuid,time" lines; a "Records.<uuid>: time" map is read too
@@ -148,6 +154,8 @@ class Course(val name: String) {
                     records[uuid] = p.getOrNull(1)?.trim()?.toLongOrNull() ?: continue
                 }
             }
+            // times on a course that looks different now
+            if (outdated) records.clear()
         }
     }
 }
