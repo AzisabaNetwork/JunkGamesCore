@@ -53,6 +53,7 @@ class Snapshots(plugin: Arcade) {
         private val ATTRIBUTES = mapOf(
             Attribute.MAX_HEALTH to 20.0, Attribute.SCALE to 1.0, Attribute.GRAVITY to 0.08, Attribute.JUMP_STRENGTH to 0.42, Attribute.ATTACK_SPEED to 4.0,
             Attribute.KNOCKBACK_RESISTANCE to 0.0, Attribute.BLOCK_BREAK_SPEED to 1.0, Attribute.STEP_HEIGHT to 0.6, Attribute.SAFE_FALL_DISTANCE to 3.0,
+            Attribute.ENTITY_INTERACTION_RANGE to 3.0,
         )
 
         /** A clean player: no items, effects or changed attributes, full health. */

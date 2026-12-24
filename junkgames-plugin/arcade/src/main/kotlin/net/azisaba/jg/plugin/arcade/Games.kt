@@ -16,6 +16,8 @@ val GAMES: List<GameSpec> = listOf(
     GameSpec("chestsurvival", "チェストサバイバル", Material.CHEST, SURVIVAL, 2, 24, 600, "島を走り回ってチェストから装備を集めろ", "倒された人は墓になり、持ち物を漁れる", "ボーダーが縮む前に最後の1人になれ") { SurvivalGames(it) },
     GameSpec("skywars", "スカイウォーズ", Material.ENDER_PEARL, SURVIVAL, 2, 12, 480, "空の島から橋を架けて最後の1人になれ", "中央の島には良いチェストがある") { SkyWars(it) },
     GameSpec("bedwars", "ベッドウォーズ", Material.RED_BED, SURVIVAL, 2, 16, 1200, "ベッドがある限り何度でも復活できる", "資源を集めて買い物し、敵のベッドを壊せ") { BedWars(it) },
+    GameSpec("thewalls", "ザ・ウォールズ", Material.RED_STAINED_GLASS, SURVIVAL, 2, 16, 600, "壁の内側で掘って装備を作れ", "壁が消えたら4チームで決戦") { TheWalls(it) },
+    GameSpec("luckyblocks", "ラッキーブロック大戦", Material.SPONGE, SURVIVAL, 2, 12, 360, "黄色いブロックから何かが出る", "当たりもハズレも運次第、最後の1人になれ") { LuckyBlocks(it) },
     GameSpec("zombiewaves", "ゾンビサバイバル", Material.ZOMBIE_HEAD, SURVIVAL, 1, 8, 900, "全員で協力してゾンビの群れを生き延びろ", "ウェーブを越えるたびに装備が強くなる") { ZombieWaves(it) },
 
     GameSpec("kitbrawl", "キット乱闘", Material.IRON_CHESTPLATE, PVP, 2, 16, 240, "復活するたびにランダムなキットで大乱闘") { KitBrawl(it) },
@@ -27,6 +29,9 @@ val GAMES: List<GameSpec> = listOf(
     GameSpec("flag", "旗取り合戦", Material.RED_BANNER, PVP, 2, 20, 480, "敵の旗を自分の陣地に持ち帰れ", "先に3回持ち帰ったチームの勝ち") { CaptureTheFlag(it) },
     GameSpec("turfwars", "陣取り弓合戦", Material.BOW, PVP, 2, 20, 420, "弓で敵を倒すと陣地が広がる", "羊毛で壁を作れる") { TurfWars(it) },
     GameSpec("hill", "キングオブザヒル", Material.GOLD_BLOCK, PVP, 2, 16, 300, "金ブロックの丘を1人で占拠した秒数を競う") { KingOfTheHill(it) },
+    GameSpec("titan", "巨人狩り", Material.BONE, PVP, 2, 16, 240, "1人だけ巨人になる", "巨人は全員を踏みつぶせ、小人は弓で倒せ") { TitanHunt(it) },
+    GameSpec("soccer", "サッカー", Material.SLIME_BLOCK, PVP, 2, 12, 300, "走って押すかクリックで蹴る", "先に5点取ったチームの勝ち") { Soccer(it) },
+    GameSpec("dodgeball", "ドッジボール", Material.EGG, PVP, 2, 16, 240, "当てられたらアウト", "スニークでキャッチすると投げた人がアウト") { Dodgeball(it) },
     GameSpec("sumo", "すもう", Material.SALMON, PVP, 2, 12, 180, "シャケで押し出せ! 土俵はだんだん狭くなる") { Sumo(it) },
     GameSpec("snowsmash", "雪玉スマッシュ", Material.PACKED_ICE, PVP, 2, 8, 300, "殴られるほど吹っ飛びやすくなる", "残機3、落ちたら1つ減る") { SnowSmash(it) },
 
@@ -38,6 +43,7 @@ val GAMES: List<GameSpec> = listOf(
     GameSpec("holewall", "壁の穴", Material.RED_CONCRETE, ACTION, 2, 16, 240, "迫ってくる壁の穴をくぐり抜けろ") { HoleInTheWall(it) },
     GameSpec("jumprope", "大縄跳び", Material.LEAD, ACTION, 2, 16, 180, "回る炎の棒を跳んでよけろ", "どんどん速くなる") { JumpRope(it) },
     GameSpec("creeperhouse", "匠の訪問", Material.CREEPER_HEAD, ACTION, 2, 12, 180, "降ってくる匠から逃げろ", "床が全部なくなる前に…") { CreeperHouse(it) },
+    GameSpec("meteors", "隕石注意報", Material.MAGMA_BLOCK, ACTION, 2, 16, 180, "炎の輪が出た場所に隕石が落ちる", "足場はどんどん穴だらけに") { Meteors(it) },
     GameSpec("linetag", "ライン鬼", Material.LIGHT_BLUE_CONCRETE, ACTION, 2, 14, 180, "歩いた跡が線になる。線を踏んだら脱落", "止まっていても脱落") { LineTag(it) },
     GameSpec("paintfloor", "ぬりぬりバトル", Material.PINK_CONCRETE, ACTION, 2, 13, 90, "走って床を自分の色に塗れ", "一番広く塗った人の勝ち") { PaintFloor(it) },
 
@@ -52,6 +58,8 @@ val GAMES: List<GameSpec> = listOf(
     GameSpec("murder", "マーダーミステリー", Material.IRON_SWORD, ROLE, 3, 16, 300, "1人だけ紛れ込んだ殺人鬼を見つけ出せ", "金を10個集めると弓が手に入る") { MurderMystery(it) },
     GameSpec("prophunt", "かくれんぼ", Material.BOOKSHELF, ROLE, 2, 16, 300, "家具に化けて鬼から隠れきれ", "ブロックを見てスニークすると変身") { PropHunt(it) },
     GameSpec("infection", "ゾンビ鬼ごっこ", Material.ROTTEN_FLESH, ROLE, 2, 24, 180, "触られたらゾンビの仲間入り", "最後まで人間でいられるか") { Infection(it) },
+    GameSpec("freezetag", "氷鬼", Material.ICE, ROLE, 3, 20, 180, "鬼に触られると凍る", "仲間に触ってもらうと復活") { FreezeTag(it) },
+    GameSpec("wordwolf", "ワードウルフ", Material.WOLF_SPAWN_EGG, ROLE, 3, 9, 150, "1人だけ違う言葉を持っている", "話し合って仲間外れを見つけろ") { WordWolf(it) },
     GameSpec("tnttag", "TNT鬼ごっこ", Material.TNT_MINECART, ROLE, 2, 24, 420, "TNTを殴って押し付けろ", "爆発したとき持っていたら脱落") { TntTag(it) },
 
     GameSpec("buildbattle", "建築バトル", Material.BRICKS, BRAIN, 2, 12, 300, "お題に沿って建築し、みんなで投票") { BuildBattle(it) },
@@ -61,9 +69,16 @@ val GAMES: List<GameSpec> = listOf(
     GameSpec("mathquiz", "早押し計算", Material.COMPARATOR, BRAIN, 1, 16, 400, "計算の答えをチャットに一番乗りで") { MathQuiz(it) },
     GameSpec("typing", "早打ちタイピング", Material.WRITABLE_BOOK, BRAIN, 1, 16, 400, "表示された文字をそのまま打ち込め") { TypingRace(it) },
     GameSpec("scramble", "並べ替えクイズ", Material.NAME_TAG, BRAIN, 1, 16, 400, "バラバラの文字を並べ替えて当てろ") { WordScramble(it) },
+    GameSpec("animalcount", "動物カウント", Material.PIG_SPAWN_EGG, BRAIN, 1, 16, 400, "通り過ぎる動物の数を数えて答えろ") { AnimalCount(it) },
     GameSpec("memorypath", "記憶の道", Material.FILLED_MAP, BRAIN, 2, 12, 400, "一瞬だけ見える道を覚えて渡れ") { MemoryPath(it) },
 
     GameSpec("crowdrun", "仲間を増やせ!", Material.PLAYER_HEAD, PARTY, 1, 8, 180, "左右のゲートを選んで仲間を増やす、広告のアレ", "自分の人数だけ自分に見えない", "数字は撃つと増える") { CrowdRun(it) },
+    GameSpec("pinpull", "ピン抜き", Material.TRIPWIRE_HOOK, PARTY, 1, 8, 400, "広告でよく見る、王様を助けるアレ", "ピンを抜く順番を考えて金を届けろ") { PinPull(it) },
+    GameSpec("holecity", "街を飲み込む穴", Material.BLACK_CONCRETE, PARTY, 1, 10, 120, "広告でよく見る、穴が街を食べるアレ", "食べるほど大きくなり、小さい穴も飲み込める") { HoleCity(it) },
+    GameSpec("chickenrace", "チキンレース", Material.BLUE_ICE, PARTY, 1, 18, 180, "氷の上を滑って崖のギリギリで止まれ", "落ちたら0点") { ChickenRace(it) },
+    GameSpec("pigderby", "ブタ競馬", Material.PORKCHOP, PARTY, 1, 20, 300, "コインを賭けて1着のブタを当てろ", "遅そうなブタほど倍率が高い") { PigDerby(it) },
+    GameSpec("orders", "注文ラッシュ", Material.BARREL, PARTY, 1, 14, 120, "注文の品を集めて納品しまくれ") { OrderRush(it) },
+    GameSpec("reflexes", "反射神経", Material.LIME_CONCRETE, PARTY, 1, 18, 240, "緑になった瞬間にクリック", "フェイントに引っかかると減点") { Reflexes(it) },
     GameSpec("presents", "プレゼント強盗", Material.RED_SHULKER_BOX, PARTY, 2, 14, 180, "プレゼントを集めて拠点に持ち帰れ", "殴ると相手から奪える") { PresentHeist(it) },
     GameSpec("chairs", "椅子取りゲーム", Material.MINECART, PARTY, 2, 16, 400, "音楽が止まったらトロッコに座れ") { MusicalChairs(it) },
     GameSpec("colorrush", "色さがし", Material.LIME_WOOL, PARTY, 2, 16, 300, "言われた色の羊毛に触れろ", "最後の1人は脱落") { ColorRush(it) },

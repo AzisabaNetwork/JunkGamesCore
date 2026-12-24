@@ -2,6 +2,7 @@ package net.azisaba.jg.plugin.arcade
 
 import net.azisaba.jg.plugin.arcade.games.GateOp
 import net.azisaba.jg.plugin.arcade.games.GateOp.Kind
+import net.azisaba.jg.plugin.arcade.games.PinPuzzle
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -39,5 +40,22 @@ class GamesTest {
         // shooting turns a loss into a gain, but does not touch factors
         assertEquals("+1", GateOp(Kind.ADD, -4).shot(5).label)
         assertEquals(GateOp(Kind.DIVIDE, 2), GateOp(Kind.DIVIDE, 2).shot(5))
+    }
+
+    /** Every puzzle handed out can be solved, by following its own solution. */
+    @Test
+    fun `pin puzzles are solvable`() {
+        repeat(200) { i ->
+            val puzzle = PinPuzzle.random(3 + i % 5)
+            val pulled = IntArray(3)
+            var water = 0
+            val dropped = puzzle.solution()!!.map { c -> puzzle.columns[c][pulled[c]++] }
+            for (thing in dropped.dropLast(1)) {
+                water += if (thing == PinPuzzle.Thing.WATER) 1 else -1
+                assertTrue(water >= 0)
+            }
+            assertEquals(PinPuzzle.Thing.GOLD, dropped.last())
+            assertTrue(dropped.size >= 3)
+        }
     }
 }
