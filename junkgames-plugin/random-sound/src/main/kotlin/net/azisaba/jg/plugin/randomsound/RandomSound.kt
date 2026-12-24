@@ -22,12 +22,15 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
+import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.event.entity.FoodLevelChangeEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.generator.ChunkGenerator
 import org.bukkit.inventory.ItemStack
+import org.bukkit.util.Vector
 import org.bukkit.persistence.PersistentDataType
 import kotlin.random.Random
 
@@ -88,7 +91,21 @@ class RandomSound : JunkGame(), Listener {
 
     @EventHandler
     fun onFall(e: PlayerMoveEvent) {
-        if (e.to.y < 40 && e.to.world.name == rhythmWorld) e.player.teleport(e.to.world.spawnLocation)
+        if (e.to.y >= 40 || e.to.world.name != rhythmWorld) return
+        e.player.velocity = Vector()
+        e.player.fallDistance = 0f
+        e.player.teleport(e.to.world.spawnLocation)
+    }
+
+    /** Nobody gets hurt by making noise. */
+    @EventHandler(ignoreCancelled = true)
+    fun onDamage(e: EntityDamageEvent) {
+        if (e.entity is Player && e.entity.world.name == rhythmWorld && e.cause != EntityDamageEvent.DamageCause.KILL) e.isCancelled = true
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    fun onFood(e: FoodLevelChangeEvent) {
+        if (e.entity.world.name == rhythmWorld) e.isCancelled = true
     }
 
     private fun randomSound(): Sound = sounds[Random.nextInt(sounds.size)]
