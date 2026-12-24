@@ -56,6 +56,12 @@ interface IJunkGame {
     /** Called when a player connects (selection screen, `/junkgames <game>`). Send them to the game's lobby here. */
     fun onJunkGameCommand(player: Player)
 
+    /**
+     * Called when a player of this game runs `/leave`. Return true when the game moved the player
+     * out by itself; by default the hub sends them to the lobby.
+     */
+    fun onJunkGameLeave(player: Player): Boolean = false
+
     fun call(event: JunkGameEvent)
 
     operator fun contains(world: World): Boolean

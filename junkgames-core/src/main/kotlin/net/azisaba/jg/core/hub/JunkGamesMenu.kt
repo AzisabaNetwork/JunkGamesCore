@@ -14,7 +14,7 @@ import org.bukkit.inventory.ItemStack
 
 /**
  * The game selection screen (`/junkgames`), restored: main lobby, games with "click to connect" /
- * PLAYING and player counts, random game, close and report.
+ * PLAYING and player counts, random game, close and report. Paged when there are many games.
  */
 class JunkGamesMenu(private val hub: Hub, player: Player) :
     InventoryUI(player, Bukkit.createInventory(null, 54, Component.text("Junk Games"))) {
@@ -22,6 +22,7 @@ class JunkGamesMenu(private val hub: Hub, player: Player) :
     private var entries = hub.entries()
     private var randomStack = button(Material.STRING, "ランダムなゲーム", NamedTextColor.GREEN, "ランダムなゲームに参加")
     private var frame = 0
+    private var page = 0
     private val task: ScheduledTask?
 
     init {
@@ -40,7 +41,9 @@ class JunkGamesMenu(private val hub: Hub, player: Player) :
             inventory.setItem(slot, null)
             listeners.remove(slot)
         }
-        entries.take(SLOTS.size).forEachIndexed { i, e ->
+        val pages = maxOf(1, (entries.size + SLOTS.size - 1) / SLOTS.size)
+        page = page.coerceIn(0, pages - 1)
+        entries.drop(page * SLOTS.size).take(SLOTS.size).forEachIndexed { i, e ->
             val stack = e.stack.clone()
             val lore = ArrayList(stack.lore() ?: emptyList())
             lore += Component.empty()
@@ -57,12 +60,23 @@ class JunkGamesMenu(private val hub: Hub, player: Player) :
                 e.connect(p)
             }
         }
+        pageButton(PREVIOUS, page > 0, "前のページ", pages) { page-- }
+        pageButton(NEXT, page < pages - 1, "次のページ", pages) { page++ }
         if (entries.isNotEmpty()) {
             // ItemStack#setType is deprecated; withType copies the stack (name and lore included)
             randomStack = randomStack.withType(entries[frame % entries.size].favicon)
             inventory.setItem(48, randomStack)
         }
         frame++
+    }
+
+    private fun pageButton(slot: Int, visible: Boolean, name: String, pages: Int, turn: () -> Unit) {
+        listeners.remove(slot)
+        if (!visible) return inventory.setItem(slot, null)
+        addListener(slot, button(Material.ARROW, name, NamedTextColor.YELLOW, "${page + 1} / $pages ページ")) {
+            turn()
+            render()
+        }
     }
 
     override fun onClick(event: InventoryClickEvent) {
@@ -98,6 +112,8 @@ class JunkGamesMenu(private val hub: Hub, player: Player) :
     }
 
     private companion object {
+        const val PREVIOUS = 45
+        const val NEXT = 53
         val SLOTS = intArrayOf(10, 11, 12, 13, 14, 15, 16, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43)
     }
 }

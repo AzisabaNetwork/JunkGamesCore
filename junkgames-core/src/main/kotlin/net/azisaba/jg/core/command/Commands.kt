@@ -43,7 +43,9 @@ class PlayCommand(private val core: JunkGamesCorePlugin) : SimpleCommand() {
 class LeaveCommand(private val core: JunkGamesCorePlugin) : SimpleCommand() {
     override fun execute(sender: CommandSender, args: Array<String>) {
         val p = sender as? Player ?: return
-        core.instances.leave(p)
+        val game = if (core.instances.byPlayer(p.uniqueId) == null) core.hub.getJunkGame(p) else null
+        if (game == null) return core.instances.leave(p)
+        if (!game.onJunkGameLeave(p)) p.teleportAsync(core.hub.getSpawn())
     }
 
 }
