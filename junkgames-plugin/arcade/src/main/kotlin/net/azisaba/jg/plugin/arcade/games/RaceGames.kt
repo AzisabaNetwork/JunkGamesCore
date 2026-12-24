@@ -10,6 +10,7 @@ import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.Particle
 import org.bukkit.Sound
+import org.bukkit.attribute.Attribute
 import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Boat
 import org.bukkit.entity.Entity
@@ -147,6 +148,28 @@ class Dropper(c: MatchContext) : RaceGame(c) {
 
     override val spectate get() = at(0.5, top + 2.0, 0.5)
 
+    /** How far a walking player gets sideways between two heights when falling from [start], after a moment to look. */
+    private fun drift(start: Double, from: Double, to: Double): Double {
+        var y = start
+        var fall = 0.0
+        var speed = 0.0
+        var way = 0.0
+        var look = 6
+        while (y > to) {
+            fall = (fall + GRAVITY) * 0.98
+            y -= fall
+            if (y > from || look-- > 0) continue
+            speed = speed * 0.91 + 0.0196
+            way += speed
+        }
+        return way
+    }
+
+    /** Falling slowly enough to steer. */
+    override fun kit(p: Player, g: Gamer) {
+        p.getAttribute(Attribute.GRAVITY)!!.baseValue = GRAVITY
+    }
+
     // the waiting room is in the way at y=200, so the shaft stands beside it
     private val cx = 60
 
@@ -157,13 +180,27 @@ class Dropper(c: MatchContext) : RaceGame(c) {
         build.disc(cx, 3, 0, 9, Material.WATER)
         build.ring(cx, 0, 0, 10, 6, Material.PRISMARINE_BRICKS)
         val mats = listOf(Material.RED_CONCRETE, Material.ORANGE_CONCRETE, Material.YELLOW_CONCRETE, Material.LIME_CONCRETE, Material.LIGHT_BLUE_CONCRETE, Material.PURPLE_CONCRETE)
-        for ((i, y) in (30..260 step 23).withIndex()) {
-            val a = Random.nextDouble(PI * 2)
-            val hx = cx + (cos(a) * 5).roundToInt()
-            val hz = (sin(a) * 5).roundToInt()
+        var x = 0.0
+        var z = 0.0
+        var hole = 3.0
+        for ((i, y) in (262 downTo 30 step 29).withIndex()) {
             // lower floors have smaller holes
-            val hole = if (y < 100) 2 else if (y < 180) 3 else 4
-            build.disc(cx, y, 0, 10) { x, z -> mats[i % mats.size].takeIf { hypot((x - hx).toDouble(), (z - hz).toDouble()) > hole + 0.5 } }
+            val next = if (y < 100) 3.0 else if (y < 180) 3.5 else 4.0
+            // not farther than one can steer from anywhere near the last hole, and all of it inside of the shaft
+            val reach = drift(top + 1.0, if (i == 0) top + 1.0 else y + 29.0, y + 1.0) + next - hole / 2 - 0.3
+            val inside = 9.0 - next
+            var nx: Double
+            var nz: Double
+            do {
+                val a = Random.nextDouble(PI * 2)
+                val d = reach * Random.nextDouble(0.3, 1.0)
+                nx = x + cos(a) * d
+                nz = z + sin(a) * d
+            } while (hypot(nx, nz) > inside)
+            x = nx
+            z = nz
+            hole = next
+            build.disc(cx, y, 0, 10) { bx, bz -> mats[i % mats.size].takeIf { hypot(bx - cx - x, bz - z) > hole + 0.5 } }
         }
         for (y in 6..top + 4 step 6) build.ring(cx, y, 0, 10, 1, Material.SEA_LANTERN)
         build.disc(cx, top, 0, 9) { x, z -> Material.SMOOTH_QUARTZ.takeIf { hypot((x - cx).toDouble(), z.toDouble()) > 3 } }
@@ -183,6 +220,10 @@ class Dropper(c: MatchContext) : RaceGame(c) {
     }
 
     override fun progress(g: Gamer) = -g.player.y
+
+    private companion object {
+        const val GRAVITY = 0.025
+    }
 }
 
 /** Fly through rings; rockets are refilled by them. */
