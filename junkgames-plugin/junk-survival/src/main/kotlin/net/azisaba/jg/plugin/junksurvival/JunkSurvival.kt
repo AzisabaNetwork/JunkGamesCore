@@ -7,6 +7,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Bukkit
 import org.bukkit.Sound
 import org.bukkit.World
+import org.bukkit.WorldCreator
 import org.bukkit.entity.Player
 import net.azisaba.jg.sdk.JunkGame
 import org.bukkit.Material
@@ -53,6 +54,7 @@ class JunkSurvival : JunkGame() {
         saveDefaultConfig()
         survivalWorlds = config.getStringList("survival-worlds").map { it.lowercase() }.toSet()
         config.getStringList("survival-worlds").forEach { addWorld(it) } // world partition (SDK)
+        config.getStringList("survival-worlds").firstOrNull()?.let { createWorld(it) }
         lobbyWorld = config.getString("lobby-world", "world")!!
         Difficulty.entries.forEach { d -> d.divisor = config.getDouble("damage-divisor.${d.configKey}", d.divisor) }
         items = SpecialItems(this)
@@ -67,8 +69,29 @@ class JunkSurvival : JunkGame() {
             tabCompleter = cmd
         }
 
+        getCommand("junksurvivaldifficulty")!!.setExecutor(DifficultyCommand(this))
+
         val interval = config.getLong("buff-interval-ticks", 50000)
         server.scheduler.runTaskTimer(this, Runnable { periodicBuff() }, interval, interval)
+    }
+
+    /** The main survival world makes itself, with a small border to be extended by the players. */
+    private fun createWorld(name: String) {
+        if (Bukkit.getWorld(name) != null) return
+        val world = WorldCreator(name).createWorld() ?: return logger.warning("ワールド $name を作れませんでした")
+        if (world.gameTime > 100) return // it was there, just not loaded
+        world.worldBorder.center = world.spawnLocation
+        world.worldBorder.size = config.getDouble("initial-border-size", 200.0)
+        logger.info("ワールド $name を作りました")
+    }
+
+    /** Shown on arrival: the difficulty is one click away. */
+    fun offerDifficulty(p: Player) = p.sendMessage(
+        mm.deserialize("<gold>難易度を選べます:</gold> " + Difficulty.entries.joinToString(" ") { "<click:run_command:'/junksurvivaldifficulty ${it.configKey}'><hover:show_text:'クリックで変更'>[${it.label}]</hover></click>" }),
+    )
+
+    fun setDifficulty(p: Player, d: Difficulty) {
+        if (difficulty.put(p.uniqueId, d) == d) p.sendMessage(mm.deserialize("<light_purple>すでにそのもーどだよ")) else p.sendMessage(mm.deserialize(d.message))
     }
 
     fun isSurvivalWorld(world: World?): Boolean = world != null && world.name.lowercase() in survivalWorlds
@@ -105,4 +128,12 @@ enum class Difficulty(val configKey: String, var divisor: Double, val block: org
     EASY("easy", 80.0, org.bukkit.Material.DIAMOND_BLOCK, "<aqua>いーじーもーどおおおおお！！！！！"),
     NORMAL("normal", 75.0, org.bukkit.Material.IRON_BLOCK, "<bold>のーまるもーど"),
     HARD("hard", 50.0, org.bukkit.Material.REDSTONE_BLOCK, "<red>きついかもよ？"),
+    ;
+
+    val label get() = when (this) {
+        SUPER_EASY -> "<green>すーぱーいーじー</green>"
+        EASY -> "<aqua>いーじー</aqua>"
+        NORMAL -> "<white>のーまる</white>"
+        HARD -> "<red>はーど</red>"
+    }
 }

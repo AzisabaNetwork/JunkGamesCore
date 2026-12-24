@@ -150,11 +150,7 @@ class SpecialItemListener(private val plugin: JunkSurvival) : Listener {
         if (e.action == Action.RIGHT_CLICK_BLOCK && player.world.name == plugin.lobbyWorld) {
             val d = Difficulty.entries.firstOrNull { it.block == e.clickedBlock?.type }
             if (d != null) {
-                if (plugin.difficulty[player.uniqueId] == d) player.sendMessage(plugin.mm.deserialize("<light_purple>すでにそのもーどだよ"))
-                else {
-                    plugin.difficulty[player.uniqueId] = d
-                    player.sendMessage(plugin.mm.deserialize(d.message))
-                }
+                plugin.setDifficulty(player, d)
                 return
             }
         }
@@ -244,6 +240,7 @@ class PlayerListener(private val plugin: JunkSurvival) : Listener, JunkGameListe
             ),
         )
         plugin.applyBuffs(p, withStrength = true)
+        plugin.offerDifficulty(p)
     }
 
     /** SDK chat event: only fired for chat inside this game's worlds. */

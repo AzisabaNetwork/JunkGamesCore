@@ -1,10 +1,14 @@
-# JunkSurvival の対象ワールド（元の実装では名前が固定でした）
+# JunkSurvival の対象ワールド（元の実装では名前が固定でした）。先頭のワールドは、なければ自動で作ります
 survival-worlds:
   - junkSurvival
   - world_nether
   - world_the_end
 
-# 難易度を選ぶブロック（エメラルド/ダイヤ/鉄/レッドストーン）を置くワールド
+# 自動で作ったワールドの、最初のワールドボーダーの大きさ
+initial-border-size: 200
+
+# 難易度を選ぶブロック（エメラルド/ダイヤ/鉄/レッドストーン）を置くワールド。
+# 置かなくても、参加したときのメッセージのクリックか /junksurvivaldifficulty で選べます
 lobby-world: world
 
 # 全員にバフを配る間隔（ティック。元の実装: 50000）

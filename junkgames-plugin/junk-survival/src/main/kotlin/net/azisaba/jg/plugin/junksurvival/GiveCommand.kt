@@ -22,3 +22,17 @@ class GiveCommand(private val plugin: JunkSurvival) : TabExecutor {
         else -> emptyList()
     }.filter { it.startsWith(args.last(), true) }
 }
+
+/** `/junksurvivaldifficulty <super_easy|easy|normal|hard>`, run by clicking the message on arrival. */
+class DifficultyCommand(private val plugin: JunkSurvival) : TabExecutor {
+    override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<String>): Boolean {
+        val player = sender as? Player ?: return true
+        if (!plugin.isSurvivalWorld(player.world)) return true.also { player.sendRichMessage("<red>JunkSurvival のワールドで使ってください") }
+        val difficulty = Difficulty.entries.firstOrNull { it.configKey == args.firstOrNull() }
+        if (difficulty == null) plugin.offerDifficulty(player) else plugin.setDifficulty(player, difficulty)
+        return true
+    }
+
+    override fun onTabComplete(sender: CommandSender, command: Command, label: String, args: Array<String>): List<String> =
+        if (args.size == 1) Difficulty.entries.map { it.configKey }.filter { it.startsWith(args[0]) } else emptyList()
+}

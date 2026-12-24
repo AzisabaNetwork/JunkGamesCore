@@ -3,7 +3,8 @@
 ランダムに音を鳴らすだけのプラグインです。
 
 - サーバーに入って7秒たつと、ランダムな音が鳴ります。
-- リズムワールド（`config.yml` の `rhythm-world`、最初は `RhythmWorld`）で棒を持って左クリックすると、ランダムな音が鳴って、音の名前がアクションバーに出ます。
+- リズムワールドは `/jg` の選択画面から入れます。ワールドは自動で作られ、入ると棒がもらえます（名前は `config.yml` の `rhythm-world`）。
+- リズムワールドで棒を持って左クリックすると、ランダムな音が鳴って、音の名前がアクションバーに出ます。
 
 元は [AzisabaNetwork/RandomSound](https://github.com/AzisabaNetwork/RandomSound)（作者: 46kuri_）です。
 

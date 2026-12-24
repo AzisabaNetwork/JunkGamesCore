@@ -1,25 +1,47 @@
 package net.azisaba.jg.plugin.randomsound
 
+import net.azisaba.jg.sdk.JunkGame
+import net.azisaba.jg.sdk.event.JunkGameHandler
+import net.azisaba.jg.sdk.event.JunkGameListener
+import net.azisaba.jg.sdk.event.PlayerJoinEvent as GameJoinEvent
+import net.azisaba.jg.sdk.event.PlayerQuitEvent as GameQuitEvent
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Bukkit
+import org.bukkit.GameRules
+import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.Particle
 import org.bukkit.Registry
 import org.bukkit.Sound
+import org.bukkit.World
+import org.bukkit.WorldCreator
+import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.inventory.EquipmentSlot
-import org.bukkit.plugin.java.JavaPlugin
+import org.bukkit.generator.ChunkGenerator
+import org.bukkit.inventory.ItemStack
+import org.bukkit.persistence.PersistentDataType
 import kotlin.random.Random
 
 /**
  * RandomSound: plays a random sound when a player joins, and when they left-click with a stick in
- * the rhythm world. Ported from the Spigot 1.17 version.
+ * the rhythm world. Ported from the Spigot 1.17 version. The rhythm world makes itself and is
+ * entered through the selection screen.
  */
-class RandomSound : JavaPlugin(), Listener {
+class RandomSound : JunkGame(), Listener {
+    override val displayName: Component = Component.text("リズムワールド", NamedTextColor.GREEN)
+    override val favicon: Material = Material.NOTE_BLOCK
+    override val category: String = "その他"
+    override val lore: List<Component> = listOf(Component.text("棒を振るとランダムな音が鳴る。それだけ", NamedTextColor.GRAY))
+    override val priority: Int = 900
+
     private lateinit var sounds: List<Sound>
     private lateinit var rhythmWorld: String
     private var joinDelay = 140L
@@ -31,7 +53,35 @@ class RandomSound : JavaPlugin(), Listener {
         val excluded = config.getStringList("excluded-sounds").toSet()
         // Sound is a registry (not an enum) since 1.21.3
         sounds = Registry.SOUND_EVENT.filter { Registry.SOUND_EVENT.getKey(it)?.toString() !in excluded }
+        addWorld(rhythmWorld)
+        if (Bukkit.getWorld(rhythmWorld) == null) createWorld()
         server.pluginManager.registerEvents(this, this)
+        addListener(StickListener(this))
+    }
+
+    /** Empty but for a floor of note blocks. */
+    private fun createWorld() {
+        val world = WorldCreator(rhythmWorld).generator(Empty).generateStructures(false).createWorld() ?: return logger.warning("ワールド $rhythmWorld を作れませんでした")
+        for (x in -12..12) for (z in -12..12) {
+            val block = world.getBlockAt(x, 64, z)
+            if (block.type.isAir) block.setType(if ((x + z) % 2 == 0) Material.NOTE_BLOCK else Material.JUKEBOX, false)
+        }
+        world.time = 18000
+        for (rule in listOf(GameRules.ADVANCE_TIME, GameRules.ADVANCE_WEATHER, GameRules.SPAWN_MOBS)) world.setGameRule(rule, false)
+    }
+
+    private object Empty : ChunkGenerator() {
+        override fun getFixedSpawnLocation(world: World, random: java.util.Random) = Location(world, 0.5, 65.0, 0.5)
+    }
+
+    override fun onJunkGameCommand(player: Player) {
+        val world = worlds.firstOrNull() ?: return player.sendRichMessage("<red>リズムワールドが読み込まれていません")
+        player.teleportAsync(world.spawnLocation)
+    }
+
+    @EventHandler
+    fun onFall(e: PlayerMoveEvent) {
+        if (e.to.y < 40 && e.to.world.name == rhythmWorld) e.player.teleport(e.to.world.spawnLocation)
     }
 
     private fun randomSound(): Sound = sounds[Random.nextInt(sounds.size)]
@@ -58,5 +108,34 @@ class RandomSound : JavaPlugin(), Listener {
         player.sendActionBar(Component.text(Registry.SOUND_EVENT.getKey(sound)?.toString() ?: "?", NamedTextColor.DARK_RED).append(Component.text(" のサウンド再生")))
         player.playSound(location, sound, Random.nextInt(100).toFloat(), 1f)
         player.spawnParticle(Particle.NOTE, location, 10, 1.0, 1.0, 1.0, 10.0)
+    }
+}
+
+/**
+ * Gives the stick on entering and takes it back on leaving. Not part of the game class: that one has
+ * a one-argument `call(JunkGameEvent)` itself, which the event engine would take for a handler.
+ */
+class StickListener(game: RandomSound) : JunkGameListener {
+    private val stickKey = NamespacedKey(game, "stick")
+
+    private fun isStick(item: ItemStack?) = item != null && item.persistentDataContainer.has(stickKey, PersistentDataType.BYTE)
+
+    @JunkGameHandler
+    fun onEnter(e: GameJoinEvent) {
+        val stick = ItemStack(Material.STICK).apply {
+            editMeta {
+                it.itemName(Component.text("音の鳴る棒", NamedTextColor.GOLD))
+                it.persistentDataContainer.set(stickKey, PersistentDataType.BYTE, 1)
+            }
+        }
+        if (e.player.inventory.none { isStick(it) }) e.player.inventory.addItem(stick)
+        e.player.sendRichMessage("<gray>棒を左クリックで振ると、ランダムな音が鳴ります")
+    }
+
+    /** The stick stays here. */
+    @JunkGameHandler
+    fun onLeave(e: GameQuitEvent) {
+        val inventory = e.player.inventory
+        inventory.contents.forEachIndexed { i, item -> if (isStick(item)) inventory.setItem(i, null) }
     }
 }

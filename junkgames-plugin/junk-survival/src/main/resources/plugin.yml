@@ -11,6 +11,10 @@ commands:
     description: JunkSurvival の特殊アイテムを受け取る
     usage: /<command> get <border|bomb|jump|kill|power>（1〜5 でも可）
     permission: junkSurvivalGive.permission.Admin
+  junksurvivaldifficulty:
+    description: JunkSurvival の難易度を選ぶ
+    usage: /<command> <super_easy|easy|normal|hard>
+    aliases: [ jsd ]
 
 permissions:
   # kept from the old plugin so that existing permission settings keep working
