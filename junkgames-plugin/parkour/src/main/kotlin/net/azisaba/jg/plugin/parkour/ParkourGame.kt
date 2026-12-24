@@ -35,7 +35,7 @@ class ParkourGame : JunkGame() {
     override val guide: List<GuidePage> = listOf(
         GuidePage(Material.HEART_OF_THE_SEA, Component.text("コースを選ぼう"), Component.text("5番のアイテム「アスレ一覧」を右クリックすると、コースを選べます。はじめての人は Normal の Beginner がおすすめです。")),
         GuidePage(Material.REDSTONE_BLOCK, Component.text("赤い線がスタート"), Component.text("赤い線を越えるとタイム計測が始まります。金色の床に着けばゴールです。")),
-        GuidePage(Material.EMERALD_BLOCK, Component.text("途中で保存できる"), Component.text("緑のブロックがある足場に立って F キーを押すと、チェックポイントになります。落ちてもそこから再開できます。")),
+        GuidePage(Material.EMERALD_BLOCK, Component.text("緑のブロックは中間地点"), Component.text("緑のブロックがある足場に乗ると、自動で中間地点になります。落ちてもそこから再開できます。")),
         GuidePage(Material.GOLD_INGOT, Component.text("ランクとコイン"), Component.text("Update と Extend のコースをクリアするとランクが上がります。コインは帽子に使えます。")),
         GuidePage(Material.CLOCK, Component.text("毎日新しいコース"), Component.text("名前に Daily と付くコースは毎日変わります。自己ベストを縮めるなら、いつものコースで。")),
     )

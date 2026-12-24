@@ -58,6 +58,7 @@ class CourseListMenu(game: ParkourGame, player: Player, private val category: Co
                 later {
                     val location = course.spawn.toLocation() ?: return@later player.warn("コースのワールドが読み込まれていません")
                     game.enter(user, course)
+                    player.closeInventory()
                     player.teleportAsync(location).thenRun {
                         player.actionBar("${course.name}§r${course.prefixColor}にテレポートしました", "${course.prefixColor}You teleported to ${course.name}")
                     }
@@ -71,6 +72,7 @@ class CourseListMenu(game: ParkourGame, player: Player, private val category: Co
                 later {
                     val lobby = game.lobby() ?: return@later
                     game.exitCourse(user)
+                    player.closeInventory()
                     player.teleportAsync(lobby)
                     player.actionBar("§b${category.displayName}ロビーにテレポートしました", "§bYou teleported to ${category.displayName} lobby")
                 }
@@ -157,6 +159,7 @@ class CheckpointListMenu(game: ParkourGame, player: Player, private val latest: 
                     later {
                         val location = pos.toLocation() ?: return@later
                         if (user.currentCourse !== course) game.enter(user, course)
+                        player.closeInventory()
                         player.teleportAsync(location).thenRun {
                             player.actionBar(
                                 "${course.name}§r${course.prefixColor}の${type}チェックポイント${major + 1}にテレポートしました",
@@ -204,6 +207,7 @@ class CourseCheckpointMenu(game: ParkourGame, player: Player, private val course
                 later {
                     val location = pos.toLocation() ?: return@later
                     if (user.currentCourse !== course) game.enter(user, course)
+                    player.closeInventory()
                     player.teleportAsync(location).thenRun {
                         player.actionBar(
                             "${course.name}§r${course.prefixColor}のチェックポイント${major + 1}にテレポートしました",

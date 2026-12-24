@@ -11,6 +11,9 @@ daily-courses: true
 # 「ロビーにテレポートする」の行き先（ワールド名,x,y,z,yaw,pitch）。空なら、自分で作ったワールドのスポーン地点か、自動生成のロビー
 lobby: ''
 
+# クリアしてからロビーに戻すまでの秒数（-1 で戻さない）
+return-to-lobby-seconds: 3
+
 # コースの境界線のパーティクルを見せる距離（ブロック）
 particle-view-distance: 96
 

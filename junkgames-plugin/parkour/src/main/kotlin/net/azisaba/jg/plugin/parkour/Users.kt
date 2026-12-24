@@ -88,6 +88,11 @@ class User(val uuid: UUID) {
         latestCheckpoint[course.name] = major
     }
 
+    fun clearCheckpoints(course: Course) {
+        checkpoints.remove(course.name)
+        latestCheckpoint.remove(course.name)
+    }
+
     fun checkpointsOf(course: Course): List<Pair<Int, Pos>> =
         checkpoints[course.name].orEmpty().entries.sortedBy { it.key }.map { it.key to it.value }
 

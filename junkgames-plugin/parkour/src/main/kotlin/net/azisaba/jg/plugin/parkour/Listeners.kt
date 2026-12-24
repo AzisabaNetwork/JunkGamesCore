@@ -121,11 +121,21 @@ class CourseListener(private val game: ParkourGame) : Listener {
             user.currentCheckArea = check
             if (check != null && entered) {
                 p.play(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 2f, 2f)
-                if (check.course.generated && user.playingCourse === check.course) p.actionBar("§aFキーでチェックポイントを設定できます", "§aPress F to set a checkpoint")
+                if (check.course.generated && user.playingCourse === check.course) reach(p, user, check)
             }
             if (check == null) p.play(Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 2f, 0.5f)
             game.hotbar.update(p, HotbarItem.CHECKPOINT_TELEPORTER) // glows inside a check area
         }
+    }
+
+    /** Check areas of generated courses are set by touching them, in the middle and never backwards. */
+    private fun reach(p: Player, user: User, area: CourseRegion) {
+        val course = area.course
+        val major = course.majorOf(area)
+        if (major < 0 || major <= (user.latestCheckpoint(course)?.first ?: -1)) return
+        val r = area.region
+        user.setCheckpoint(course, major, Pos(r.world, (r.minX + r.maxX + 1) / 2.0, r.minY.toDouble(), (r.minZ + r.maxZ + 1) / 2.0, course.spawn.yaw))
+        p.actionBar("§a中間地点${major + 1}を通過！ §f落ちてもここから再開できます", "§aCheckpoint ${major + 1}! §fYou restart here when you fall")
     }
 
     /** Off a generated course: back to the latest checkpoint, or to the start. */
@@ -155,6 +165,7 @@ class CourseListener(private val game: ParkourGame) : Listener {
         game.enter(user, course)
         user.playingCourse = course
         user.timeElapsed = 0
+        if (course.generated) user.clearCheckpoints(course) // those of the last run are no shortcut
         if (course.timeAttack) user.startTime = System.currentTimeMillis()
         p.actionBar("${course.prefixColor}${course.plainName}への挑戦を始めました！", "${course.prefixColor}${course.plainName} challenge started!")
     }
@@ -206,6 +217,23 @@ class CourseListener(private val game: ParkourGame) : Listener {
         val coins = course.reward(clearedBefore)
         user.deposit(coins)
         p.chat("${color}報酬として${coins}コインを与えました！", "${color}Gave you $coins coins as reward!")
+        returnToLobby(p, user, course)
+    }
+
+    /** The goal is a tiny platform: off to the lobby after a moment, unless the player went on already. */
+    private fun returnToLobby(p: Player, user: User, course: Course) {
+        val seconds = game.config.getLong("return-to-lobby-seconds", 3)
+        if (seconds < 0) return
+        if (seconds > 0) p.actionBar("§b${seconds}秒後にロビーへ戻ります", "§bBack to the lobby in $seconds seconds")
+        game.server.scheduler.runTaskLater(game, Runnable {
+            if (!p.isOnline || !game.isPlayer(p) || user.playingCourse != null || user.currentCourse !== course) return@Runnable
+            val lobby = game.lobby() ?: return@Runnable
+            game.exitCourse(user)
+            p.closeInventory()
+            p.velocity = org.bukkit.util.Vector()
+            p.fallDistance = 0f
+            p.teleportAsync(lobby)
+        }, maxOf(1, seconds * 20))
     }
 
     /** To everyone in the parkour worlds, each in their language. */
