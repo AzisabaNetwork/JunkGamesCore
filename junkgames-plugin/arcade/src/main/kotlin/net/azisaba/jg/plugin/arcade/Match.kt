@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.arcade
 import io.papermc.paper.event.player.AsyncChatEvent
 import io.papermc.paper.scoreboard.numbers.NumberFormat
 import net.azisaba.jg.sdk.JunkGamesSdk
+import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.title.Title
@@ -281,6 +282,7 @@ abstract class Match(private val context: MatchContext) {
 
     private fun release(p: Player) {
         closeAnswer(p.uniqueId)
+        p.hideBossBar(clock)
         boards.remove(p.uniqueId)
         p.scoreboard = Bukkit.getScoreboardManager().mainScoreboard
         gamers.values.forEach { other -> Bukkit.getPlayer(other.id)?.let { it.showPlayer(plugin, p); p.showPlayer(plugin, it) } }
@@ -311,6 +313,7 @@ abstract class Match(private val context: MatchContext) {
             due.forEach { guard(it.run) }
         }
         if (age % 20 == 10) drawBoards()
+        if (state != MatchState.WAITING && ticks % 20 == 0) drawClock()
     }
 
     private fun waitingSecond() {
@@ -607,6 +610,23 @@ abstract class Match(private val context: MatchContext) {
     /** Name tags can be hidden from everyone by setting this before the start. */
     protected var hideNames = false
 
+    private val clock = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS)
+    private var span = 0
+    private var lastLeft = 0
+
+    /** The time left, on top of the screen. Games may set [left] to something else for another phase, or far away for none. */
+    private fun drawClock() {
+        if (left !in lastLeft - 1..lastLeft) span = left
+        lastLeft = left
+        if (state != MatchState.PLAYING || left > 3600) return gamers.values.forEach { it.player.hideBossBar(clock) }
+        val seconds = maxOf(0, left)
+        val part = (seconds.toFloat() / maxOf(1, span)).coerceIn(0f, 1f)
+        clock.name(mm("<white>残り時間 ${if (seconds <= 10) "<red>" else "<yellow>"}<bold>${time(seconds)}"))
+        clock.progress(part)
+        clock.color(if (seconds <= 10) BossBar.Color.RED else if (part <= 0.5f) BossBar.Color.YELLOW else BossBar.Color.GREEN)
+        gamers.values.forEach { it.player.showBossBar(clock) }
+    }
+
     private fun drawBoards() {
         for (g in gamers.values) {
             val board = boards.getOrPut(g.id) {
@@ -622,12 +642,11 @@ abstract class Match(private val context: MatchContext) {
             if (state == MatchState.WAITING) {
                 lines += "<gray>参加者 <white>${gamers.size}/${spec.max}"
             } else {
-                lines += "<gray>残り時間 <white>${time(maxOf(0, left))}"
                 if (!respawns) lines += "<gray>生存者 <white>${alive.size}人"
                 guard { lines += sidebar(g) }
             }
             spec.record?.let { r ->
-                plugin.stats.best(g.id, spec.id)?.let { lines.add(minOf(1, lines.size), "<gray>自己ベスト ${if (g.id in cheered) "<gold>更新中!" else "<white>${r.show(it)}"}") }
+                plugin.stats.best(g.id, spec.id)?.let { lines.add(if (state == MatchState.WAITING) minOf(1, lines.size) else 0, "<gray>自己ベスト ${if (g.id in cheered) "<gold>更新中!" else "<white>${r.show(it)}"}") }
             }
             val objective = board.getObjective("arcade")!!
             for (i in 0 until 15) {
