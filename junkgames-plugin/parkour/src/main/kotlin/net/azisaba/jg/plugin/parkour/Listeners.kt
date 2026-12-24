@@ -51,6 +51,7 @@ class SessionListener(private val game: ParkourGame) : JunkGameListener {
         p.saturation = 20f
 
         game.boards.remove(p.uniqueId)?.remove()
+        game.hideClock(p)
         val board = StatusBoard(game, p, user)
         game.boards[p.uniqueId] = board
         user.onCoinsChanged = { board.update(BoardLine.COINS) }
@@ -75,6 +76,7 @@ class SessionListener(private val game: ParkourGame) : JunkGameListener {
         user.currentCheckArea = null
         user.onCoinsChanged = null
         game.boards.remove(p.uniqueId)?.remove()
+        game.hideClock(p)
         p.displayName(null)
         p.playerListName(null)
         game.hideMode.onLeave(p)

@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.parkour
 import net.azisaba.jg.sdk.GuidePage
 import net.azisaba.jg.sdk.JunkGame
 import net.azisaba.jg.ui.InventoryUI
+import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
@@ -148,10 +149,7 @@ class ParkourGame : JunkGame() {
         for (p in players) {
             val user = users[p]
             user.currentCourse?.let { if (it.enabled) viewers.getOrPut(it) { ArrayList() } += p }
-            // elapsed time of a time attack on the action bar (every 4 ticks)
-            if (ticks % 4 == 0L && user.startTime > 0 && user.playingCourse?.timeAttack == true) {
-                p.sendActionBar(legacy(user.playingCourse!!.prefixColor + formatTime(System.currentTimeMillis() - user.startTime)))
-            }
+            if (ticks % 4 == 0L) drawClock(p, user)
         }
         // two points running around each border, opposite each other
         for ((course, list) in viewers) {
@@ -171,6 +169,25 @@ class ParkourGame : JunkGame() {
                 }
             }
         }
+    }
+
+    private val clocks = HashMap<UUID, BossBar>()
+
+    /** The time of a time attack in a boss bar, which runs down to the personal best. */
+    private fun drawClock(p: Player, user: User) {
+        val course = user.playingCourse?.takeIf { it.timeAttack && user.startTime > 0 } ?: return hideClock(p)
+        val time = System.currentTimeMillis() - user.startTime
+        val best = course.records[user.uuid]
+        val rest = if (best == null) 1f else (1f - time.toFloat() / best).coerceIn(0f, 1f)
+        val bar = clocks.getOrPut(p.uniqueId) { BossBar.bossBar(Component.empty(), 1f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS) }
+        bar.name(legacy(course.prefixColor + "§l" + formatTime(time) + if (best == null) "" else p.tr(" §7自己ベスト ", " §7Best ") + "§b" + formatTime(best)))
+        bar.progress(rest)
+        bar.color(if (best == null) BossBar.Color.BLUE else if (rest > 0f) BossBar.Color.GREEN else BossBar.Color.RED)
+        p.showBossBar(bar)
+    }
+
+    fun hideClock(p: Player) {
+        clocks.remove(p.uniqueId)?.let { p.hideBossBar(it) }
     }
 
     private fun dust(p: Player, color: Rgb, at: DoubleArray) {
