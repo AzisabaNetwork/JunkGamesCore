@@ -27,6 +27,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import kotlin.random.Random
@@ -91,6 +92,13 @@ class SurvivalListener(private val plugin: JunkSurvival) : Listener {
             deathCount++
             plugin.broadcast("プレイヤーの合計死亡回数 : <red>$deathCount")
         }
+    }
+
+    /** A bed, or the spawn of the survival world: never out of the game. */
+    @EventHandler
+    fun onRespawn(e: PlayerRespawnEvent) {
+        if (!plugin.isSurvivalWorld(e.player.world) || plugin.isSurvivalWorld(e.respawnLocation.world)) return
+        plugin.worlds.firstOrNull()?.let { e.respawnLocation = it.spawnLocation }
     }
 
     @EventHandler(ignoreCancelled = true)
