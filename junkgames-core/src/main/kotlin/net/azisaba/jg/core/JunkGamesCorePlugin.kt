@@ -33,6 +33,7 @@ import net.azisaba.jg.core.definition.DefinitionStore
 import net.azisaba.jg.core.instance.InstanceManager
 import net.azisaba.jg.core.instance.SnapshotStore
 import net.azisaba.jg.core.listener.ArenaListener
+import net.azisaba.jg.core.listener.UtilityCommandGuard
 import net.azisaba.jg.core.map.MapEditor
 import net.azisaba.jg.core.provider.CapabilityRegistry
 import net.azisaba.jg.core.provider.paper.FoliaExecutionProvider
@@ -118,6 +119,7 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
 
         server.pluginManager.registerEvents(ArenaListener(this), this)
         server.pluginManager.registerEvents(HubListener(this, hub), this)
+        server.pluginManager.registerEvents(UtilityCommandGuard(this, hub), this)
         server.pluginManager.registerEvents(hub.menu, this)
         hub.plaza?.let { server.pluginManager.registerEvents(it, this) }
         server.pluginManager.registerEvents(mapEditor, this)

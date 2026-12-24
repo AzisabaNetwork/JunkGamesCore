@@ -10,6 +10,8 @@ folia-supported: true
 provides: [ JunkGames ]
 # NuVotifier (optional): votes are rewarded when it is installed
 softdepend: [ Votifier ]
+# /help and /pt stay ours
+loadbefore: [ Essentials ]
 # kotlin-stdlib is bundled in this jar; plugins in junkgames-plugin/ get it via `depend: [JunkGamesCore]`
 commands:
   junkgames:

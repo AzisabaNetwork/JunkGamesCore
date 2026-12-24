@@ -67,6 +67,11 @@ allowed-commands-in-game:
   - tell
   - r
 
+# Commands of these plugins do nothing inside of the games (except the ones above), and EssentialsX
+# teleports lead neither in nor out. junkgames.bypass.commands is exempt.
+blocked-plugins-in-game:
+  - Essentials
+
 # Server operation.
 server:
   # Refuse logins for this many seconds after the plugin starts (other plugins are still getting ready).
