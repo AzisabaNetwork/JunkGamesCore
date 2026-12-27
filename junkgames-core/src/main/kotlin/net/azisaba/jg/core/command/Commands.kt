@@ -43,11 +43,35 @@ class PlayCommand(private val core: JunkGamesCorePlugin) : SimpleCommand() {
 class LeaveCommand(private val core: JunkGamesCorePlugin) : SimpleCommand() {
     override fun execute(sender: CommandSender, args: Array<String>) {
         val p = sender as? Player ?: return
+        // out of the match as well, if there is one
+        if (core.hub.sessions.of(p) != null) {
+            core.hub.global { core.hub.sessions.leave(p) }
+            if (p.world == core.hub.getLobby()) return
+        }
         val game = if (core.instances.byPlayer(p.uniqueId) == null) core.hub.getJunkGame(p) else null
         if (game == null && (core.instances.byPlayer(p.uniqueId) != null || p.world == core.hub.getLobby())) return core.instances.leave(p)
         if (game?.onJunkGameLeave(p) != true) p.teleportAsync(core.hub.getSpawn())
     }
 
+}
+
+/** `/session [vote | roll | leave]` */
+class SessionCommand(private val core: JunkGamesCorePlugin) : SimpleCommand() {
+    override fun execute(sender: CommandSender, args: Array<String>) {
+        val p = sender as? Player ?: return
+        core.hub.global { run(p, args.firstOrNull()?.lowercase()) }
+    }
+
+    private fun run(p: Player, action: String?) {
+        when (action) {
+            "vote" -> core.hub.sessions.click(p, "join", "VOTE", "")
+            "roll" -> core.hub.sessions.click(p, "join", "ROLL", "")
+            "leave" -> if (!core.hub.sessions.leave(p)) p.msg("<red>セッションに参加していません")
+            else -> core.hub.sessions.click(p, "open", "", "")
+        }
+    }
+
+    override fun suggest(sender: CommandSender, args: Array<String>): List<String> = if (args.size == 1) listOf("vote", "roll", "leave") else emptyList()
 }
 
 /** `/jgadmin`: administration. */

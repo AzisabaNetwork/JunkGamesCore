@@ -55,10 +55,27 @@ debug-messages: true
 warm-pool: {}
 #  tnt_run_classic: 1
 
+# Sessions: the same people go from match to match and collect points (/session).
+session:
+  size: 8
+  # Two or more people wait this long for others; all of them can start at once.
+  gather-seconds: 30
+  vote-seconds: 30
+  again-seconds: 12
+  # Who has to agree to a game proposed during the vote: majority or all.
+  proposal-needs: majority
+  # Every minute played puts this many points per player into the pot, in every game.
+  points-per-minute: 100
+  # The share of the winner, as a multiple of the average (1.0 to 2.0); the last one gets as much less.
+  first-place: 1.6
+  # Ids of games that are never offered.
+  excluded-games: []
+
 # Commands players may use while in a match.
 allowed-commands-in-game:
   - leave
   - party
+  - session
   - help
   - wiki
   - vote

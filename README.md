@@ -45,12 +45,41 @@ net.azisaba.jg
     ├── instance    試合の管理
     ├── provider    Provider の選択と Paper 用の実装
     ├── hub         ロビー、選択画面、SDK ゲームの登録
+    ├── session     セッション（続けて遊ぶ、投票、得点）
     ├── definition  ゲーム・マップ定義の読み込み
     ├── map         マップ設定ツール
     ├── server      再起動予約、ヘルプ、NG ワード、投票など
     ├── listener    Bukkit のイベントをトリガーに変換
     └── command     コマンド
 ```
+
+## セッション
+
+`/session`（またはメニューの「セッション」）で、最大8人が続けてゲームを遊び、ポイントを競います。
+
+- 次のゲームは、3つの候補から投票する「投票で選ぶ」か、毎回ランダムの「おまかせルーレット」で決めます。
+- 投票中はほかのゲームも提案できます。過半数（`session.proposal-needs: all` なら全員）が賛成すると、そのゲームに決まります。
+- 同じゲームを続けるのは、全員が賛成したときだけです。
+- ポイントの総量は「人数 × プレイ時間 × 100」で、順位は分け方だけを決めます。20分のゲーム2回と40分のゲーム1回は同じ価値です。
+
+### ゲームを候補に入れる
+
+JunkArcade に足したゲームと、ブロックで作ったゲームは、何もしなくても候補に入ります。
+自分のプラグインのゲームは、`SessionGame` を実装します。
+
+```kotlin
+class MyGame : JunkGame(), SessionGame {
+    override val sessionPlayers = 2..8
+
+    override fun startSession(players: List<Player>, finished: (SessionResult) -> Unit): Boolean {
+        // この人たちだけで試合を始める。終わって全員をロビーに戻したら、順位とプレイ時間を渡す
+        startMatch(players) { ranking, millis -> finished(SessionResult(ranking, millis)) }
+        return true
+    }
+}
+```
+
+点数の計算はコアがするので、ゲーム側で決めるのは順位だけです。
 
 ## 進み具合
 

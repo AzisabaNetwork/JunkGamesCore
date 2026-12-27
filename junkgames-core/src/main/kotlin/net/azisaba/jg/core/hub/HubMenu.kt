@@ -53,6 +53,8 @@ class HubMenu(private val hub: Hub) : Listener {
 
     private fun click(p: Player, action: String, value: String, query: String) {
         if (action != "guide") reading -= p.uniqueId
+        if (action.startsWith("s-")) return hub.sessions.click(p, action.substring(2), value, query)
+        hub.sessions.of(p)?.viewing?.remove(p.uniqueId)
         when (action) {
             "home" -> home(p)
             "category" -> category(p, value)
@@ -95,6 +97,8 @@ class HubMenu(private val hub: Hub) : Listener {
         val entries = hub.entries()
         val waiting = entries.filter { it.waiting() > 0 }.sortedByDescending { it.waiting() }.take(4)
         val buttons = ArrayList<ActionButton>()
+        val people = hub.sessions.open.sumOf { it.members.size }
+        buttons += button(mm.deserialize("<gold><bold>セッション</bold>" + if (hub.sessions.of(p) != null) " <green>参加中" else if (people > 0) " <yellow>${people}人が参加中" else ""), "s-open", tip = Component.text("最大${hub.sessions.size}人で続けて遊び、ポイントを競います"))
         waiting.forEach { buttons += button(mm.deserialize("<yellow>▶ 募集中 ").append(it.name).append(mm.deserialize(" <white>${it.waiting()}人")), "join", it.id, tip = Component.text("クリックですぐ参加")) }
         hub.entriesByCategory().forEach { (category, list) ->
             val playing = list.sumOf { it.playerCount() }
@@ -114,10 +118,11 @@ class HubMenu(private val hub: Hub) : Listener {
         list(p, category, hub.entriesByCategory()[category].orEmpty(), "このカテゴリーのゲームは今はありません")
 
     private fun search(p: Player, query: String) {
-        val wanted = plain(query)
-        if (wanted.isEmpty()) return home(p)
-        list(p, "「$query」の検索結果", hub.entries().filter { e -> wanted in plain(text(e.name)) || wanted in e.id || e.about(p).any { wanted in plain(text(it)) } }, "見つかりませんでした")
+        if (plain(query).isEmpty()) return home(p)
+        list(p, "「$query」の検索結果", hub.entries().filter { matches(it, query, p) }, "見つかりませんでした")
     }
+
+    fun matches(e: Hub.Entry, query: String, p: Player): Boolean = plain(query).let { wanted -> wanted in plain(text(e.name)) || wanted in e.id || e.about(p).any { wanted in plain(text(it)) } }
 
     private fun list(p: Player, title: String, entries: List<Hub.Entry>, none: String) {
         val buttons = entries.map { e ->
@@ -256,11 +261,25 @@ class HubMenu(private val hub: Hub) : Listener {
             is Pair<*, *> -> button(Component.text("戻る"), back.first as String, back.second as String)
             else -> button(Component.text("戻る"), back as String)
         }
-        val type = if (all.isEmpty()) DialogType.notice(exit) else DialogType.multiAction(all, exit, columns)
+        open(p, base, all, exit, columns)
+    }
+
+    /** A page of another part of the hub, in the same looks. */
+    fun show(p: Player, title: String, body: List<Component>, buttons: List<ActionButton>, exit: ActionButton, columns: Int, search: Boolean = false) {
+        val base = base(title).body(body.map { DialogBody.plainMessage(it, WIDTH) })
+        if (search) base.inputs(listOf(DialogInput.text("q", Component.text("ゲームを探す")).width(WIDTH).labelVisible(true).maxLength(30).build()))
+        open(p, base, buttons, exit, columns)
+    }
+
+    private fun open(p: Player, base: DialogBase.Builder, buttons: List<ActionButton>, exit: ActionButton, columns: Int) {
+        val type = if (buttons.isEmpty()) DialogType.notice(exit) else DialogType.multiAction(buttons, exit, columns)
         p.showDialog(Dialog.create { it.empty().base(base.build()).type(type) })
     }
 
-    private fun button(label: Component, action: String, value: String = "", tip: Component? = null, width: Int = BUTTON): ActionButton =
+    /** The same as a [button], for the chat. */
+    fun link(text: Component, action: String): Component = text.clickEvent(ClickEvent.custom(KEY, payload(action, "")))
+
+    fun button(label: Component, action: String, value: String = "", tip: Component? = null, width: Int = BUTTON): ActionButton =
         ActionButton.create(label, tip, width, DialogAction.customClick(KEY, payload(action, value)))
 
     private fun payload(action: String, value: String) = BinaryTagHolder.binaryTagHolder("{a:${quote(action)},v:${quote(value)}}")
@@ -270,7 +289,7 @@ class HubMenu(private val hub: Hub) : Listener {
     private fun head(id: UUID, name: String): Component = Component.`object`(ObjectContents.playerHead(hub.skins.of(id, name))).color(NamedTextColor.WHITE)
 
     private fun esc(s: String) = mm.escapeTags(s)
-    private fun text(c: Component) = PlainTextComponentSerializer.plainText().serialize(c)
+    fun text(c: Component) = PlainTextComponentSerializer.plainText().serialize(c)
 
     /** For searching: width, case, and hiragana or katakana do not matter. */
     private fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFKC).trim().lowercase().map { if (it in 'ァ'..'ヶ') it - 0x60 else it }.joinToString("")

@@ -80,6 +80,8 @@ abstract class RaceGame(c: MatchContext, private val places: Int = 3) : Match(c)
         finish(listOfNotNull(gamers.values.maxByOrNull { progress(it) }))
     }
 
+    override fun standing(g: Gamer) = if (g in goals) 1e9 - goals.indexOf(g) else progress(g)
+
     protected fun order() = gamers.values.sortedWith(compareBy<Gamer> { goals.indexOf(it).let { i -> if (i < 0) 999 else i } }.thenByDescending { progress(it) })
 
     override fun sidebar(g: Gamer) = order().take(10).mapIndexed { i, r -> "<yellow>${i + 1}. <white>${r.name}${if (r in goals) " <green>✔" else ""}" }

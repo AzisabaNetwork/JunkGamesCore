@@ -4,10 +4,13 @@ import net.azisaba.jg.JunkGames
 import net.azisaba.jg.api.runtime.Values
 import net.azisaba.jg.core.Core
 import net.azisaba.jg.core.provider.paper.VoidGenerator
+import net.azisaba.jg.core.session.Sessions
 import net.azisaba.jg.sdk.GuidePage
 import net.azisaba.jg.sdk.IJunkGame
 import net.azisaba.jg.sdk.JunkGamesSdk
 import net.azisaba.jg.sdk.Leaderboard
+import net.azisaba.jg.sdk.SessionGame
+import net.azisaba.jg.sdk.SessionResult
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
@@ -48,6 +51,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
     val skins by lazy { Skins(plugin) }
     val menu = HubMenu(this)
     val parties = Parties(this)
+    val sessions = Sessions(this)
     val leaderboards = CopyOnWriteArrayList<Leaderboard>()
 
     /** Loads (or creates) the lobby world and spawn. Main thread, on enable. */
@@ -147,14 +151,14 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
     }
 
     /** The first visit to a game starts with its guide. */
-    private fun introduce(player: Player, game: IJunkGame) {
+    fun introduce(player: Player, game: Entry) {
         if (game.guide.isEmpty() || !plugin.config.getBoolean("guide-on-first-join", true)) return
-        if (game.getName() in seen(player)) return
+        if (game.id in seen(player)) return
         // not before the player has arrived in the world of the game
         player.scheduler.runDelayed(plugin, {
-            if (!game.isPlayer(player)) return@runDelayed
-            markSeen(player, game.getName())
-            openGuide(player, game)
+            if (!game.isPlaying(player)) return@runDelayed
+            markSeen(player, game.id)
+            menu.guide(player, game, 0)
         }, null, 15)
     }
 
@@ -162,7 +166,9 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
     fun global(task: () -> Unit) = core.capabilities.execution.runGlobal(core.plugin, task)
 
     /** Whether [player] is in the middle of a game and must not be pulled out of it. */
-    fun isBusy(player: Player): Boolean =
+    fun isBusy(player: Player): Boolean = isInGame(player) || sessions.of(player) != null
+
+    fun isInGame(player: Player): Boolean =
         core.instances.byPlayer(player.uniqueId) != null || getJunkGame(player)?.isPlayer(player) == true
 
     override fun connect(player: Player, game: IJunkGame) {
@@ -171,7 +177,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
             return
         }
         game.onJunkGameCommand(player)
-        introduce(player, game)
+        entries().firstOrNull { it.id == game.getName() }?.let { introduce(player, it) }
         parties.follow(player) { connect(it, game) }
     }
 
@@ -191,11 +197,20 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
         val about: (Player) -> List<Component>,
         val isPlaying: (Player) -> Boolean,
         val playerCount: () -> Int,
+        /** Null for games that have no matches of their own. */
+        val session: SessionStart?,
         val connect: (Player) -> Unit,
     ) {
         /** A game can be in several categories, separated by spaces. */
         val categories: List<String> = category.split(' ').filter { it.isNotBlank() }.ifEmpty { listOf("その他") }
     }
+
+    /**
+     * How a session starts a match; see [SessionGame].
+     * @property inside whether a player is still at the match, be it as a spectator. Null when some are sent back
+     *   before the end.
+     */
+    class SessionStart(val players: IntRange, val inside: ((Player) -> Boolean)?, val start: (List<Player>, (SessionResult) -> Unit) -> Boolean)
 
     /** Games by category, in the order of the selection screen. */
     fun entriesByCategory(): Map<String, List<Entry>> {
@@ -210,7 +225,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
             // like 0.x, the screen runs the game's connect command (so other plugins can hook it)
             out += Entry(
                 g.getName(), g.priority, g.stack, g.favicon, g.category, g.displayName, { g.waitingPlayers }, g.guide, { p -> g.lore + g.about(p) },
-                { g.isPlayer(it) }, { g.players.size },
+                { g.isPlayer(it) }, { g.players.size }, (g as? SessionGame)?.let { SessionStart(it.sessionPlayers, { p -> g.contains(p.world) }, it::startSession) },
             ) { p ->
                 p.performCommand("$COMMAND_PREFIX:${g.getName().lowercase()}")
             }
@@ -238,6 +253,7 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
                 c.id, m.priority, stack, favicon, m.category.ifBlank { "ミニゲーム" }, Component.text(m.displayName, NamedTextColor.GREEN), { 0 }, emptyList(), { stack.lore().orEmpty().drop(2) },
                 { p -> core.instances.byPlayer(p.uniqueId)?.compiled?.id == c.id },
                 { core.instances.all().filter { it.compiled.id == c.id }.sumOf { it.players().size } },
+                SessionStart(m.minPlayers..m.maxPlayers, null) { players, finished -> core.instances.startSession(players, c.id, finished) },
                 { p ->
                     core.instances.join(p, c.id, null)
                     parties.follow(p) { core.instances.join(it, c.id, null) }

@@ -3,6 +3,7 @@ package net.azisaba.jg.plugin.arcade
 import io.papermc.paper.event.player.AsyncChatEvent
 import io.papermc.paper.scoreboard.numbers.NumberFormat
 import net.azisaba.jg.sdk.JunkGamesSdk
+import net.azisaba.jg.sdk.SessionResult
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
@@ -57,6 +58,8 @@ class Gamer(val id: UUID, val name: String) {
 
     /** Out for a few seconds, waiting to respawn. */
     var respawning = false
+    /** When the gamer was eliminated, in ticks. */
+    var outAt = 0
     var lastHitBy: UUID? = null
     var lastHitTick = 0
     val player: Player get() = Bukkit.getPlayer(id)!!
@@ -230,6 +233,10 @@ abstract class Match(private val context: MatchContext) {
 
     // ---------------------------------------------------------------- waiting
 
+    /** Set when the match belongs to a session: closed to others, and told how it ended when everyone is back. */
+    internal var session: ((SessionResult) -> Unit)? = null
+    private var result = SessionResult.CANCELLED
+
     internal fun prepare() {
         build()
         // the waiting room, high above the arena
@@ -251,6 +258,10 @@ abstract class Match(private val context: MatchContext) {
         spec.rules.forEach { p.sendMessage(mm("<gray>・$it")) }
         spec.record?.let { r -> plugin.stats.best(p.uniqueId, spec.id)?.let { p.sendMessage(mm("<gold>自己ベスト: <white>${r.show(it)}")) } }
         tell("<yellow>${p.name}</yellow> <gray>が参加しました (${gamers.size}/${spec.max})")
+        if (session != null) {
+            countdown = plugin.config.getInt("session-countdown-seconds", 8)
+            return
+        }
         if (gamers.size == spec.min) countdown = plugin.config.getInt("countdown-seconds", 20)
         if (gamers.size == spec.max) countdown = minOf(countdown, plugin.config.getInt("full-countdown-seconds", 5))
     }
@@ -265,7 +276,11 @@ abstract class Match(private val context: MatchContext) {
         when (state) {
             MatchState.WAITING -> {
                 tell("<yellow>${g.name}</yellow> <gray>が退出しました (${gamers.size}/${spec.max})")
-                if (gamers.size < spec.min) countdown = -1
+                if (gamers.size < spec.min) {
+                    countdown = -1
+                    // nobody else will come
+                    if (session != null) return close()
+                }
             }
             MatchState.PLAYING -> {
                 tell("<yellow>${g.name}</yellow> <gray>が退出しました")
@@ -425,6 +440,7 @@ abstract class Match(private val context: MatchContext) {
     fun eliminate(g: Gamer) {
         if (!g.alive) return
         g.alive = false
+        g.outAt = ticks
         g.respawning = false
         val p = g.player
         if (spec.record?.source == Record.Source.SURVIVAL) recordOf(g)?.let { submit(g, it) }
@@ -491,6 +507,7 @@ abstract class Match(private val context: MatchContext) {
         asked.toList().forEach { closeAnswer(it) }
         endAge = age + plugin.config.getInt("result-seconds", 8).coerceAtLeast(1) * 20
         tasks.clear()
+        result = SessionResult(places(winners), maxOf(0, ticks - freeze * 20) * 50L)
         val text = headline ?: when {
             winners.isEmpty() -> "勝者なし!"
             winners.size <= 3 -> winners.joinToString("、") { it.name } + " の勝利!"
@@ -505,7 +522,7 @@ abstract class Match(private val context: MatchContext) {
         tell("<gold><bold>$text")
         if (spec.record != null) gamers.values.forEach { g -> guard { recordOf(g)?.let { submit(g, it) } } }
         gamers.values.sortedByDescending { it.score }.filter { it.score > 0 }.take(3).forEachIndexed { i, g -> tell("<yellow>${i + 1}位</yellow> ${g.name} <gray>${g.score}点") }
-        tell("<click:run_command:'/${spec.id}'><green>[もう一度遊ぶ]</green></click>  <click:run_command:'/jg'><aqua>[ほかのゲーム]</aqua></click>" + if (spec.record == null) "" else "  <click:run_command:'/arcade best ${spec.id}'><gold>[記録ランキング]</gold></click>")
+        if (session == null) tell("<click:run_command:'/${spec.id}'><green>[もう一度遊ぶ]</green></click>  <click:run_command:'/jg'><aqua>[ほかのゲーム]</aqua></click>" + if (spec.record == null) "" else "  <click:run_command:'/arcade best ${spec.id}'><gold>[記録ランキング]</gold></click>")
         askForRating()
         sound(Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f)
         repeat(4) { i -> later(i * 20 + 1) { winners.forEach { g -> if (g.id in gamers) firework(g.player.location, Color.YELLOW) } } }
@@ -550,6 +567,24 @@ abstract class Match(private val context: MatchContext) {
     }
 
     /** One click at the end tells which games are worth keeping; see `/arcade feedback`. */
+    /** What decides between those who neither won nor were eliminated. */
+    protected open fun standing(g: Gamer): Double = g.score.toDouble()
+
+    /** Winners, then whoever stayed in longer, then [standing]. Teams, and everybody in cooperative games, share a place. */
+    private fun places(winners: Collection<Gamer>): List<List<UUID>> {
+        val all = gamers.values.toList()
+        if (coop) return listOf(all.map { it.id })
+        val order = compareByDescending<Gamer> { it in winners }.let { won ->
+            if (sides.isNotEmpty()) won.thenByDescending { it.team?.score ?: 0 }
+            else won.thenByDescending { if (it.alive) Int.MAX_VALUE else it.outAt }.thenByDescending { standing(it) }
+        }
+        val places = ArrayList<MutableList<Gamer>>()
+        for (g in all.sortedWith(order)) {
+            if (places.lastOrNull()?.let { order.compare(it[0], g) == 0 } == true) places.last() += g else places += mutableListOf(g)
+        }
+        return places.map { place -> place.map { it.id } }
+    }
+
     private fun askForRating() {
         fun vote(face: String, value: Int) = mm(face).clickEvent(
             ClickEvent.callback { audience ->
@@ -573,6 +608,10 @@ abstract class Match(private val context: MatchContext) {
             p.teleport(spawn)
         }
         plugin.discard(world)
+        session?.let { told ->
+            session = null
+            told(result)
+        }
     }
 
     // ---------------------------------------------------------------- helpers

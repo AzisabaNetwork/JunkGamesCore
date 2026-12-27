@@ -4,6 +4,8 @@ import net.azisaba.jg.sdk.GuidePage
 import net.azisaba.jg.sdk.IJunkGame
 import net.azisaba.jg.sdk.IJunkGameCommand
 import net.azisaba.jg.sdk.JunkGamesSdk
+import net.azisaba.jg.sdk.SessionGame
+import net.azisaba.jg.sdk.SessionResult
 import net.azisaba.jg.sdk.Leaderboard
 import net.azisaba.jg.sdk.event.JunkGameEvent
 import net.azisaba.jg.sdk.event.JunkGameListener
@@ -104,13 +106,25 @@ class Arcade : JavaPlugin() {
 
     /** Puts [player] into a waiting match of [game], creating one if needed. */
     fun join(player: Player, game: ArcadeGame) {
-        val waiting = game.matches.firstOrNull { it.state == MatchState.WAITING && it.gamers.size < game.spec.max }
+        val waiting = game.matches.firstOrNull { it.state == MatchState.WAITING && it.session == null && it.gamers.size < game.spec.max }
         if (waiting == null && matches.size >= config.getInt("max-matches", 12)) {
             return player.sendRichMessage("<red>開催中の試合が多すぎます。少し待ってからもう一度試してください")
         }
         val match = waiting ?: open(game)
         matchOf(player)?.leave(player, toLobby = false)
         match.join(player)
+    }
+
+    /** A match of its own for a session. */
+    fun startSession(players: List<Player>, game: ArcadeGame, finished: (SessionResult) -> Unit): Boolean {
+        if (matches.size >= config.getInt("max-matches", 12)) return false
+        val match = open(game)
+        match.session = finished
+        players.forEach {
+            matchOf(it)?.leave(it, toLobby = false)
+            match.join(it)
+        }
+        return true
     }
 
     private fun open(game: ArcadeGame): Match {
@@ -151,7 +165,7 @@ class Arcade : JavaPlugin() {
 }
 
 /** One game as seen by the hub: `/<id>`, an icon in the selection screen, and its running matches. */
-class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val priority: Int) : IJunkGame {
+class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val priority: Int) : SessionGame {
     val matches = CopyOnWriteArrayList<Match>()
 
     override fun getName(): String = spec.id
@@ -161,7 +175,7 @@ class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val pr
     override val lore: List<Component>
         get() = spec.rules.map { mm("<gray>$it") } + mm("<dark_gray>${if (spec.min == spec.max) "${spec.min}" else "${spec.min}〜${spec.max}"}人") +
             listOfNotNull(spec.record?.let { r -> plugin.stats.champion(spec)?.let { (name, value) -> mm("<gold>サーバー記録 <white>${r.show(value)} <gray>($name)") } }) +
-            listOfNotNull(matches.firstOrNull { it.state == MatchState.WAITING }?.let { mm("<yellow>参加者募集中! ${it.gamers.size}/${spec.max}") })
+            listOfNotNull(matches.firstOrNull { it.state == MatchState.WAITING && it.session == null }?.let { mm("<yellow>参加者募集中! ${it.gamers.size}/${spec.max}") })
     override val stack: ItemStack
         get() = item(favicon).apply {
             val text: List<Component> = listOf(mm("<dark_gray>$category"), Component.empty()) + this@ArcadeGame.lore
@@ -171,12 +185,14 @@ class ArcadeGame(private val plugin: Arcade, val spec: GameSpec, override val pr
                 m.lore(text)
             }
         }
+    override val sessionPlayers: IntRange get() = spec.min..spec.max
+    override fun startSession(players: List<Player>, finished: (SessionResult) -> Unit): Boolean = plugin.startSession(players, this, finished)
     override val worlds: List<World> get() = matches.map { it.world }
     override val players: List<Player> get() = matches.flatMap { it.world.players }
     override val listeners: List<JunkGameListener> get() = emptyList()
     override val commands: MutableList<IJunkGameCommand> = CopyOnWriteArrayList()
 
-    override val waitingPlayers: Int get() = matches.filter { it.state == MatchState.WAITING }.sumOf { it.gamers.size }
+    override val waitingPlayers: Int get() = matches.filter { it.state == MatchState.WAITING && it.session == null }.sumOf { it.gamers.size }
 
     override val guide: List<GuidePage> get() = Guides.of(spec.id)
 

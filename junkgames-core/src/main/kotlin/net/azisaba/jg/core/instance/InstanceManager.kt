@@ -7,6 +7,7 @@ import net.azisaba.jg.core.compile.CompiledGame
 import net.azisaba.jg.platform.ArenaWorld
 import net.azisaba.jg.platform.WorldKey
 import net.azisaba.jg.platform.WorldProvider
+import net.azisaba.jg.sdk.SessionResult
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.Bukkit
 import org.bukkit.World
@@ -69,10 +70,23 @@ class InstanceManager(private val core: Core) {
         enter(p, inst)
     }
 
-    private fun create(game: CompiledGame, map: MapDefinition): GameInstance? {
+    /** A match for [players] alone. [finished] is called when everyone is out of it. */
+    fun startSession(players: List<Player>, gameId: String, finished: (SessionResult) -> Unit): Boolean {
+        val game = core.definitions.game(gameId)?.takeIf { it.playable }?.compiled ?: return false
+        val maps = core.definitions.compatibleMaps(game)
+        if (maps.isEmpty() || instances.size >= core.settings.maxInstances || players.any { byPlayer.containsKey(it.uniqueId) }) return false
+        val inst = create(game, maps.random(), finished) ?: return false
+        players.forEach { enter(it, inst) }
+        // somebody left before the start: do not wait for others, there will be none
+        Bukkit.getScheduler().runTaskLater(core.plugin, Runnable { if (inst.state == GameState.WAITING) inst.forceStop() }, 30 * 20L)
+        return true
+    }
+
+    private fun create(game: CompiledGame, map: MapDefinition, session: ((SessionResult) -> Unit)? = null): GameInstance? {
         val id = "${game.id}-" + UUID.randomUUID().toString().take(6)
         val pooled = pool[map.id]?.pollFirst()
         val inst = GameInstance(core, pooled?.first ?: id, game, map)
+        inst.session = session
         instances[inst.id] = inst
         if (pooled != null) {
             ready(inst, pooled.second)
@@ -97,6 +111,7 @@ class InstanceManager(private val core: Core) {
 
     private fun failed(inst: GameInstance, reason: String) {
         instances.remove(inst.id)
+        inst.session?.invoke(SessionResult.CANCELLED)
         byPlayer.entries.removeIf { (uuid, i) ->
             if (i !== inst) return@removeIf false
             Bukkit.getPlayer(uuid)?.msg("<red>アリーナの準備に失敗しました: $reason")
@@ -162,6 +177,8 @@ class InstanceManager(private val core: Core) {
     internal fun returnToLobby(p: Player, snapshot: PlayerSnapshot): CompletableFuture<*> {
         byPlayer.remove(p.uniqueId)
         if (!p.isOnline) return CompletableFuture.completedFuture(null)
+        // still on the death screen: the dead can not be teleported, and the world is about to go
+        if (p.isDead) p.spigot().respawn()
         snapshot.restoreState(p)
         val to = snapshot.location()?.takeIf { byWorld[it.world.uid] == null } ?: core.lobby()
         return p.teleportAsync(to).whenComplete { ok, _ -> if (ok == true) core.snapshots.delete(p.uniqueId) }
@@ -184,6 +201,7 @@ class InstanceManager(private val core: Core) {
     /** Called by an instance after reset (its world is no longer in use). */
     internal fun closed(inst: GameInstance) {
         instances.remove(inst.id)
+        inst.session?.invoke(inst.result ?: SessionResult.CANCELLED)
         val arena = inst.arena
         if (arena != null) {
             byWorld.remove(arena.world.uid)

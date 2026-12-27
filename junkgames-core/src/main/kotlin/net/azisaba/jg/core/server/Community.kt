@@ -31,7 +31,7 @@ import java.util.regex.Pattern
 private val mm = MiniMessage.miniMessage()
 
 /** A small YAML file in the plugin folder, written off the main thread. */
-private class DataFile(private val file: File, private val io: Executor) {
+internal class DataFile(private val file: File, private val io: Executor) {
     fun load(): YamlConfiguration = YamlConfiguration.loadConfiguration(file)
 
     fun save(snapshot: Map<String, Any>) {

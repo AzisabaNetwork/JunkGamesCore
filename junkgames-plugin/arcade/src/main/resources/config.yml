@@ -5,6 +5,9 @@ max-matches: 12
 countdown-seconds: 20
 full-countdown-seconds: 5
 
+# セッションの試合が始まるまでの秒数
+session-countdown-seconds: 8
+
 # 結果を表示してからロビーに戻るまでの秒数
 result-seconds: 8
 

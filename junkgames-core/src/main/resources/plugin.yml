@@ -28,6 +28,11 @@ commands:
     description: ミニゲーム・待ち列から退出して、ロビーに戻る
     usage: /<command>
     permission: junkgames.play
+  session:
+    aliases: [ ss ]
+    description: 最大8人でゲームを続けて遊び、ポイントを競う（引数なしでメニュー）
+    usage: /<command> [vote | roll | leave]
+    permission: junkgames.play
   party:
     description: パーティーを組んで一緒にゲームに入る（引数なしでメニュー）
     usage: /<command> [プレイヤー | leave]

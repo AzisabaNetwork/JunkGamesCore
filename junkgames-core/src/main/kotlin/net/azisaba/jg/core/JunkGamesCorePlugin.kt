@@ -17,6 +17,7 @@ import net.azisaba.jg.api.block.BlockRegistry
 import net.azisaba.jg.core.block.BlockExporter
 import net.azisaba.jg.core.block.BlockRegistryImpl
 import net.azisaba.jg.core.block.std.StdBlocks
+import net.azisaba.jg.core.command.SessionCommand
 import net.azisaba.jg.core.command.AdminCommand
 import net.azisaba.jg.core.command.LeaveCommand
 import net.azisaba.jg.core.command.MapCommand
@@ -151,6 +152,8 @@ class JunkGamesCorePlugin : JavaPlugin(), Core, JunkGamesApi {
         pauseMenuLinks = links
         bind("ngword", NgWordCommand(this, ngWords))
         bind("vote", VoteCommand(this, votes))
+        bind("session", SessionCommand(this))
+        hub.sessions.start(outbox.io)
         bind("debugvote", DebugVoteCommand(votes))
 
         JunkGamesApi.set(this)

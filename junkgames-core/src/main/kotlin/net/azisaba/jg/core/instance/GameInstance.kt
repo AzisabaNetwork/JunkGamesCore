@@ -29,6 +29,7 @@ import net.azisaba.jg.platform.ResetMode
 import net.azisaba.jg.platform.StructureProvider
 import net.azisaba.jg.platform.TickHandle
 import net.azisaba.jg.platform.ViewHandle
+import net.azisaba.jg.sdk.SessionResult
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.minimessage.MiniMessage
@@ -106,6 +107,12 @@ class GameInstance internal constructor(
     private var spawnCursor = 0
     private var invalidated = false
 
+    /** Set when the match belongs to a session: nobody else gets in, and [result] is wanted at the end. */
+    @Volatile internal var session: ((SessionResult) -> Unit)? = null
+    @Volatile internal var result: SessionResult? = null
+        private set
+    private var startedAt = 0L
+
     // ================================================================== thread-safe surface
 
     fun submit(task: () -> Unit) {
@@ -119,7 +126,7 @@ class GameInstance internal constructor(
         val s = state
         val open = s == GameState.IDLE || s == GameState.WAITING || s == GameState.COUNTDOWN ||
             (s == GameState.RUNNING && meta.allowLateJoin)
-        return open && !invalidated && occupancy() < meta.maxPlayers
+        return open && session == null && !invalidated && occupancy() < meta.maxPlayers
     }
 
     fun contains(uuid: UUID): Boolean = participant(uuid) != null || uuid in reserved
@@ -242,6 +249,7 @@ class GameInstance internal constructor(
 
     private fun startGame() {
         state = GameState.RUNNING
+        startedAt = tick
         timeLeftTicks = meta.timeLimitSeconds * 20
         if (teams.isNotEmpty()) {
             order.filter { !it.left }.shuffled(random).forEach { assignTeam(it) }
@@ -347,6 +355,7 @@ class GameInstance internal constructor(
     override fun endGame(winner: Any?) {
         if (state != GameState.RUNNING) return
         state = GameState.ENDING
+        if (!invalidated) result = SessionResult(places(winner), (tick - startedAt) * 50)
         endingTicks = maxOf(1, meta.endingSeconds) * 20
         runtime.stopAll() // gameplay scripts stop; game_end handlers run during ENDING
         runtime.post(TriggerEvent("game_end", false).value(winner))
@@ -361,6 +370,17 @@ class GameInstance internal constructor(
         }
         announce(text)
     }
+
+    /** The winner, whoever is left, and the others by how long they stayed in; teams together. */
+    private fun places(winner: Any?): List<List<UUID>> = order.filter { !it.left || it.eliminatedAt > 0 }
+        .groupBy { gp ->
+            when {
+                gp == winner || winner != null && gp.teamImpl == winner -> Long.MAX_VALUE
+                gp.teamImpl != null -> 0L
+                gp.alive -> Long.MAX_VALUE - 1
+                else -> gp.eliminatedAt
+            }
+        }.toSortedMap(reverseOrder()).values.map { place -> place.map { it.uuid } }
 
     /** Ends without a winner because of too many errors (spec §7.5). */
     private fun invalidate(reason: String) {
@@ -526,6 +546,7 @@ class GameInstance internal constructor(
     override fun eliminate(player: GamePlayer) {
         val gp = players[player.uuid]?.takeIf { !it.left && it.alive } ?: return
         gp.alive = false
+        gp.eliminatedAt = maxOf(1, tick)
         if (meta.spectators) {
             gp.spectator = true
             gp.player?.let {

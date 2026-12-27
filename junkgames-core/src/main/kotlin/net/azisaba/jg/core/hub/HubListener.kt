@@ -51,6 +51,7 @@ class HubListener(private val core: Core, private val hub: Hub) : Listener {
         core.instances.onQuit(e.player)
         hub.menu.forget(e.player)
         hub.parties.leave(e.player, "がサーバーを抜けました")
+        hub.global { hub.sessions.leave(e.player) }
         hub.getJunkGame(e.player.world)?.call(PlayerQuitEvent(e.player))
     }
 

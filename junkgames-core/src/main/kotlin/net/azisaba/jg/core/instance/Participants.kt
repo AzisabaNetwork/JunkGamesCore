@@ -22,6 +22,7 @@ class GamePlayerImpl internal constructor(p: Player, val snapshot: PlayerSnapsho
 
     @Volatile internal var handle: Player? = p
     @Volatile internal var alive = true
+    @Volatile internal var eliminatedAt = 0L
     @Volatile internal var spectator = false
     @Volatile var left = false
         internal set
