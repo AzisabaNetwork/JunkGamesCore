@@ -75,9 +75,23 @@ class SheepShearing(c: MatchContext) : MeadowGame(c, 20) {
     }
 
     override fun onTick() {
-        if (ticks % 10 != 0 || world.getEntitiesByClass(Sheep::class.java).size >= 12 + started * 2) return
+        if (ticks % 10 != 0) return
+        val sheep = world.getEntitiesByClass(Sheep::class.java)
+        // nobody shears the black ones, so they would take the place of all others in the end
+        sheep.filter { it.color == DyeColor.BLACK && !it.isSheared && it.ticksLived > BLACK_TICKS }.forEach {
+            world.spawnParticle(Particle.LARGE_SMOKE, it.location.add(0.0, 0.7, 0.0), 12, 0.3, 0.3, 0.3, 0.01)
+            it.remove()
+        }
+        val here = sheep.filter { it.isValid }
+        val wanted = 12 + started * 2
+        // a meadow shorn bare fills up faster
+        repeat(if (here.size < wanted / 2) 3 else if (here.size < wanted) 1 else 0) { hatch(here.count { it.color == DyeColor.BLACK } < wanted / 4) }
+    }
+
+    private fun hatch(black: Boolean) {
+        val colors = listOf(12 to DyeColor.WHITE, 2 to DyeColor.YELLOW, 1 to DyeColor.LIGHT_BLUE) + if (black) listOf(4 to DyeColor.BLACK) else emptyList()
         world.spawn(randomSpot(), Sheep::class.java) { s ->
-            s.color = listOf(12 to DyeColor.WHITE, 2 to DyeColor.YELLOW, 4 to DyeColor.BLACK, 1 to DyeColor.LIGHT_BLUE).weighted()
+            s.color = colors.weighted()
             s.getAttribute(Attribute.MOVEMENT_SPEED)?.baseValue = if (s.color == DyeColor.WHITE) 0.3 else 0.45
         }
     }
@@ -97,6 +111,11 @@ class SheepShearing(c: MatchContext) : MeadowGame(c, 20) {
 
     override fun onEntityDamage(target: Entity, attacker: Gamer?, e: EntityDamageEvent) {
         e.isCancelled = true
+    }
+
+    private companion object {
+        /** How long a black sheep stays around. */
+        const val BLACK_TICKS = 160
     }
 }
 

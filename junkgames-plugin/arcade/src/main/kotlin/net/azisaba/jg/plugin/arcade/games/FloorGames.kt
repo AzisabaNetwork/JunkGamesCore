@@ -427,14 +427,33 @@ class JumpRope(c: MatchContext) : FloorGame(c, 6.0) {
         build.fill(0, FLOOR + 1, 0, 0, FLOOR + 3, 0, Material.IRON_BLOCK)
     }
 
-    override fun onTick() {
-        val speed = minOf(0.32, 0.07 + (ticks - 60) / 20 * 0.003)
-        val before = angle
-        angle += speed
+    /** Right behind one of the two arms, so that the rope has a long way to go before the first jump. */
+    override fun spawn(g: Gamer, index: Int, total: Int): Location {
+        val behind = Math.toRadians(15.0 + 45.0 * (index / 2) / maxOf(1, (total - 1) / 2))
+        val a = index % 2 * PI - behind
+        val r = if (index / 2 % 2 == 0) 6.0 else 4.5
+        return at(0.5 + cos(a) * r, FLOOR + 1.0, 0.5 + sin(a) * r, Math.toDegrees(a).toFloat() + 90f)
+    }
+
+    override fun onStart() {
+        // to be seen while everyone is still held
+        for (t in 1 until freeze * 20 step 2) later(t) { draw() }
+    }
+
+    private fun draw() {
         for (arm in 0..1) {
             val a = angle + arm * PI
             for (r in 2..20) world.spawnParticle(Particle.FLAME, 0.5 + cos(a) * r / 2, FLOOR + 1.3, 0.5 + sin(a) * r / 2, 1, 0.0, 0.0, 0.0, 0.0)
         }
+    }
+
+    override fun onTick() {
+        val passed = ticks - freeze * 20
+        // slow at first, then faster and faster
+        val speed = if (passed < 100) 0.035 + passed * 0.00035 else minOf(0.32, 0.07 + (passed - 100) / 20 * 0.003)
+        val before = angle
+        angle += speed
+        draw()
         for (g in active) {
             val l = g.player.location
             if (l.y > FLOOR + 1.45 || ticks - (hitAt[g] ?: -99) < 15) continue
