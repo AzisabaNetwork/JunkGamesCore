@@ -121,6 +121,14 @@ plugins/JunkGamesCore/
 
 Kotlin の標準ライブラリはこの jar に入っています。`junkgames-plugin/` のプラグインは `depend: [JunkGamesCore]` を書いて、これを使います。
 
+
+### 本番サーバーの自動更新
+
+`rewrite` に push すると、テストのあとプラグイン一式が `ghcr.io/azisabanetwork/junkgames:26.3` として公開されます（`sample` と `sdk-sample` 以外の全部）。
+jg サーバーは起動のたびにこのイメージを取り直して jar を入れ替えるので、反映に必要なのは再起動だけです。
+
+戻したいときは、マニフェストのタグを `26.3-b12` のように番号付きのものに固定して再起動してください。
+
 ## コマンド
 
 プレイヤー向けのコマンドです。権限はどれも `junkgames.play`（全員）です。
