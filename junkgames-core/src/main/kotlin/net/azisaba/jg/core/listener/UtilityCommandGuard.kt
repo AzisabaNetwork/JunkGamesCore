@@ -7,6 +7,7 @@ import org.bukkit.GameMode
 import org.bukkit.Location
 import org.bukkit.World
 import org.bukkit.command.PluginIdentifiableCommand
+import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.Player
 import org.bukkit.event.Cancellable
 import org.bukkit.event.Event
@@ -33,7 +34,13 @@ class UtilityCommandGuard(private val core: Core, private val hub: Hub) : Listen
 
     @EventHandler
     fun onEnable(e: PluginEnableEvent) {
-        if (e.plugin.name == ESSENTIALS) hookTeleports(e.plugin)
+        if (e.plugin.name != ESSENTIALS) return
+        hookTeleports(e.plugin)
+        // matches start and respawn by teleport: nobody could be hit for that long
+        for (key in listOf("teleport-invulnerability", "login-attack-delay")) {
+            val seconds = YamlConfiguration.loadConfiguration(e.plugin.dataFolder.resolve("config.yml")).getInt(key)
+            if (seconds > 0) core.plugin.logger.warning("Essentials の $key が $seconds 秒になっています。試合の開始や復活のあと攻撃が効かなくなるので、0 にしてください")
+        }
     }
 
     private fun isGame(world: World?) = world != null && (hub.getJunkGame(world) != null || core.instances.byWorld(world) != null)
