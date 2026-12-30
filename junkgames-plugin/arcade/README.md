@@ -200,10 +200,12 @@ GameSpec("slippery", "つるつる", Material.BLUE_ICE, PVP, 2, 12, 120, "氷の
 
 ![キャラクターと乗り物](docs/models-1.png)
 ![駒と設備](docs/models-2.png)
+![敵と小道具](docs/models-3.png)
 
 ゲームの中ではこう見えます（サーバーのデータから描いた予想図です）。
 
 ![ゲーム画面](docs/games.png)
+![ゲーム画面 2](docs/games-2.png)
 
 すべて `tools/make_assets.py` が作っています。箱を並べて `Shape("名前").box(x1, y1, z1, x2, y2, z2, "色").save()` と書き、`python3 tools/make_assets.py` を実行すると、モデルとテクスチャが `src/main/resources/assets/junkarcade/` にできます。Blockbench で作ったものを直接置いてもかまいません。
 

@@ -1,9 +1,14 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
+import net.azisaba.jg.plugin.arcade.Prop
 import net.azisaba.jg.plugin.arcade.circle
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.leather
@@ -27,10 +32,7 @@ import org.bukkit.event.entity.ProjectileHitEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.util.Vector
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.random.Random
+import org.joml.Matrix4f
 
 /** Games on a floor that is out to get you. */
 abstract class FloorGame(c: MatchContext, private val spawnRadius: Double) : Match(c) {
@@ -436,14 +438,22 @@ class JumpRope(c: MatchContext) : FloorGame(c, 6.0) {
     }
 
     override fun onStart() {
+        val s = stage(at(0.5, FLOOR + 1.0, 0.5))
+        s.prop("hub").pose(Matrix4f().translate(0f, 1.6f, 0f).scale(1.7f))
+        beams = listOf(0, 1).map { s.prop("beam") }
         // to be seen while everyone is still held
         for (t in 1 until freeze * 20 step 2) later(t) { draw() }
     }
 
+    private var beams: List<Prop> = emptyList()
+
     private fun draw() {
-        for (arm in 0..1) {
+        beams.forEachIndexed { arm, p -> p.pose(Matrix4f().rotateY(-(angle + arm * PI).toFloat()).translate(5.6f, 0.3f, 0f).rotateX(angle.toFloat() * 6).scale(9f / 3, 0.9f, 0.9f), 1) }
+        // fire for those who see no beam
+        val plain = world.players.filter { !dressed(it) }
+        if (plain.isNotEmpty()) for (arm in 0..1) {
             val a = angle + arm * PI
-            for (r in 2..20) world.spawnParticle(Particle.FLAME, 0.5 + cos(a) * r / 2, FLOOR + 1.3, 0.5 + sin(a) * r / 2, 1, 0.0, 0.0, 0.0, 0.0)
+            for (r in 2..20) for (p in plain) p.spawnParticle(Particle.FLAME, 0.5 + cos(a) * r / 2, FLOOR + 1.3, 0.5 + sin(a) * r / 2, 1, 0.0, 0.0, 0.0, 0.0)
         }
     }
 

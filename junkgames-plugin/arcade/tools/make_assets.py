@@ -544,4 +544,98 @@ for kind in ("fish_round", "fish_long", "fish_angel", "shark"):
     s.save()
     t.save()
 
+# ---------------------------------------------------------------- 仲間を増やせ!
+
+png("gate", 32, 32, lambda x, y: (255, 255, 255, 215 if min(x, 31 - x) < 1 or min(y, 31 - y) < 1 else 150 if (x + y) % 16 < 3 else 96))
+s = Shape("gate", True)
+t = s._tex("gate")
+s.elements.append(box(-14, 1, 7.4, 30, 36 - 4, 8.6, {f: (t, [0, 0, 16, 16]) for f in ("north", "south")}, 0, True))
+s.box(-16, 0, 5.5, -13, 32, 10.5, "snow").box(29, 0, 5.5, 32, 32, 10.5, "snow").box(-16, 29, 5, 32, 32, 11, "white", tint=True).box(-16.0, 0, 5, -12.6, 3, 11, "gold").box(28.6, 0, 5, 32, 3, 11, "gold").box(6, 28, 4.4, 10, 32, 11.6, "gold").save()
+eyes("goblin", (255, 240, 120), (150, 30, 30), 2.4)
+Shape("goblin").box(4.6, 5, 5, 11.4, 12, 11, "lime").box(4.2, 4, 4.6, 11.8, 7, 11.4, "brown").mirror(5, 0, 5.6, 7.4, 4.4, 10, "moss").box(3.4, 12, 3.4, 12.6, 20, 12, "lime").mirror(-1.6, 14.6, 7, 3.6, 17.6, 8.6, "lime", turn=("z", 22.5, (3.4, 16, 8))).picture("face/goblin", 3.8, 14.2, 12.2, 19, 3.35).box(6.8, 14.4, 1.4, 9.2, 16.2, 3.6, "green").mirror(5, 12.6, 3, 6, 14.4, 3.6, "bone").box(2.2, 6, 1.6, 4.4, 11, 8.6, "lime").box(11.6, 6, 5, 13.8, 11.6, 9, "lime").box(2.4, 6.6, -4, 4.2, 8.4, 2, "brown").box(2.6, 5.8, -9, 4, 9.2, -3.6, "steel").box(5, 19.6, 5, 11, 21.4, 11, "crimson").save()
+
+# ---------------------------------------------------------------- だるまさんがころんだ
+
+
+def daruma_face(x, y):
+    X, Y = x / 4, y / 4
+    c = COLORS["bone"] + (255,)
+    for shape, color in ((either(poly((2, 3.6), (7, 5), (7, 6.2), (1.6, 5.4)), poly((14, 3.6), (9, 5), (9, 6.2), (14.4, 5.4))), K), (circle_(4.6, 8.2, 2.2), W), (circle_(11.4, 8.2, 2.2), W), (circle_(4.8, 8.4, 1.3), K), (circle_(11.2, 8.4, 1.3), K), (circle_(4.3, 7.8, 0.5), W), (circle_(10.7, 7.8, 0.5), W), (oval(8, 13, 2.6, 0.8), (196, 40, 44)), (either(poly((4, 11.2), (7.4, 10.6), (7.4, 11.6), (3.6, 13.4)), poly((12, 11.2), (8.6, 10.6), (8.6, 11.6), (12.4, 13.4))), K)):
+        if shape(X, Y):
+            c = color + (255,)
+    return c
+
+
+png("face/daruma", 64, 64, daruma_face)
+s = Shape("daruma")
+s.round(9, 1, 5, "crimson", "crimson").round(11, 4, 20, "red", "red").round(10, 19, 24, "red", "red").round(8, 23, 27, "red", "red").round(5, 26, 28.4, "red", "red")
+s.box(1, 11.4, -4.4, 15, 24, -2.4, "bone").picture("face/daruma", 1.6, 11.8, 14.4, 23.6, -4.45)
+for i in range(3):
+    s.mirror(-2.2 + i * 0.7, 6 + i * 2.6, -3.4 - i * 0.2, -0.4 + i * 0.7, 9.4 + i * 2.6, -1, "gold")
+s.box(4, 5, -4, 12, 10, -2.6, "gold").box(6.8, 5.6, -4.3, 9.2, 9.4, -3.9, "crimson").save()
+
+# ---------------------------------------------------------------- 数字の塔
+
+eyes("slime", W, K)
+png("jelly", 16, 16, lambda x, y: lerp((150, 236, 130), (70, 176, 84), y / 15) + (205,))
+s = Shape("foe_slime")
+t = s._tex("jelly")
+for b in ((1, 0, 2, 15, 9, 14), (2, 9, 3, 14, 12, 13), (0, 0, 4, 16, 6, 12)):
+    s.elements.append(box(*b, {f: (t, [0, 0, 16, 16]) for f in ("north", "south", "east", "west", "up", "down")}))
+s.picture("face/slime", 3, 3, 13, 10.6, 1.9).box(6, 2.4, 1.7, 10, 3.6, 2.1, "crimson").save()
+eyes("bat", (255, 90, 90), K, 2)
+s = Shape("foe_bat").box(4.6, 6, 5, 11.4, 14, 11, "violet").picture("face/bat", 4.4, 8.4, 11.6, 13, 4.95).mirror(4.6, 13.8, 6, 6.6, 17, 8, "violet").mirror(6, 6.4, 4.7, 6.9, 8, 5.2, "bone")
+s.mirror(-3, 7, 7.4, 4.8, 13.4, 8.4, "purple", turn=("z", 22.5, (4.8, 11, 8))).mirror(-9, 9, 7.5, -2, 15, 8.3, "purple", turn=("z", 0, (0, 0, 0))).save()
+eyes("bones", K, (255, 90, 60))
+Shape("foe_bones").mirror(5, 0, 7, 6.8, 6, 9, "bone").box(4.6, 5.6, 6.4, 11.4, 7, 9.6, "bone").box(7.2, 6, 7, 8.8, 13, 9, "bone").box(4.4, 8, 6, 11.6, 9, 10, "bone").box(4.4, 10, 6, 11.6, 11, 10, "bone").box(4, 12, 6, 12, 13, 10, "bone").box(4, 13, 4, 12, 20, 12, "bone").picture("face/bones", 4.2, 15, 11.8, 19.4, 3.95).box(5.4, 13.4, 3.8, 10.6, 14.8, 4.2, "dark").box(2, 6, 7, 3.8, 13, 9, "bone").box(12.2, 6, 7, 14, 13, 9, "bone").box(2.2, 5.4, -2, 3.6, 7, 8, "brown").box(2, 4.8, -10, 3.8, 7.6, -1.6, "steel").box(3.6, 19.6, 3.6, 12.4, 21.6, 12.4, "steel").box(7.2, 21.6, 4, 8.8, 24, 12, "crimson").save()
+eyes("dragon", (255, 220, 60), (180, 20, 20), 2.6)
+Shape("foe_dragon").box(3, 0, 4, 13, 11, 15, "crimson").box(4.4, 0.6, 3.6, 11.6, 10, 4.4, "amber").mirror(2, 0, 1.4, 5.6, 3, 6, "crimson").box(5, 10, 2, 11, 16, 8, "crimson").box(3.6, 14, -2, 12.4, 21.6, 7, "crimson").box(4.4, 13.6, -6, 11.6, 17.4, -1.6, "crimson").picture("face/dragon", 3.8, 16.6, 12.2, 21.2, -2.05).mirror(4, 21, 3, 5.8, 25.6, 5, "bone").mirror(5, 12.8, -5.8, 6, 14, -5, "bone").mirror(5.4, 16.2, -6.2, 6.4, 17, -5.8, "black").mirror(-7, 7, 10, 3.2, 17, 11, "ember", turn=("y", 22.5, (3, 10, 10))).box(7, 11, 14, 9, 13, 16, "amber").box(6.4, 1, 14.6, 9.6, 4, 23, "crimson").save()
+Shape("bonus_potion").box(4, 0, 4, 12, 8, 12, "sky").box(3.2, 1, 3.2, 12.8, 7, 12.8, "sky").box(4.4, 1, 3.1, 11.6, 5, 3.3, "pink").box(6, 8, 6, 10, 12, 10, "snow").box(5.4, 12, 5.4, 10.6, 13.4, 10.6, "white").box(6.4, 13.4, 6.4, 9.6, 16, 9.6, "tan").save()
+s = Shape("trap_spikes").box(0, 0, 3, 16, 2, 13, "dark")
+for x in (2, 6, 10, 14):
+    for z in (5.6, 10.4):
+        s.box(x - 1.3, 2, z - 1.3, x + 1.3, 4.6, z + 1.3, "steel").box(x - 0.8, 4.6, z - 0.8, x + 0.8, 7.4, z + 0.8, "steel").box(x - 0.4, 7.4, z - 0.4, x + 0.4, 9.6, z + 0.4, "white")
+s.save()
+eyes("hero", W, (40, 110, 200))
+Shape("hero").mirror(5, 0, 6, 7.6, 5, 10, "navy").box(4.4, 5, 5.6, 11.6, 12, 10.4, "blue").box(4.2, 5, 5.4, 11.8, 6.4, 10.6, "brown").box(3.8, 12, 3.8, 12.2, 20, 12.2, "peach").picture("face/hero", 4, 14, 12, 18.6, 3.75).box(3.4, 17.8, 3.4, 12.6, 21.6, 12.6, "amber").mirror(3.2, 13, 7, 4.2, 19, 12.4, "amber").box(3.8, 5, 10.4, 12.2, 12.4, 11.4, "red").box(1.8, 6, 6, 4.2, 11.6, 9.6, "blue").box(11.8, 6, 6, 14.2, 11.6, 9.6, "blue").box(2, 5.6, -1, 4, 7.4, 7, "gold").box(2.2, 5.2, -12, 3.8, 7.8, -1, "steel").box(0.8, 5.8, -1.6, 5.2, 7.2, -0.6, "gold").box(12.4, 4, 3.4, 15.4, 12, 4.8, "sky").box(13.2, 5.4, 3.1, 14.6, 10.6, 3.5, "gold").save()
+
+# ---------------------------------------------------------------- ブタ競馬: the jockey wears the colour
+
+eyes("pig", W, K)
+Shape("racer_body", True).box(3, 6, -2, 13, 15, 16, "pink").box(4, 8, -9, 12, 16, -1.6, "pink").box(5.4, 9, -11, 10.6, 12.4, -9, "peach").mirror(6.2, 10, -11.3, 7.2, 11.4, -10.9, "choco").picture("face/pig", 4.2, 12, 11.8, 15.8, -9.05).mirror(3.4, 15, -6, 6, 18, -4, "pink").box(7.2, 12, 16, 8.8, 14, 18.4, "pink").box(2.6, 13, 2, 13.4, 15.6, 11, "white", tint=True).mirror(2.4, 8, 5, 3.2, 14, 8, "brown").box(5, 15.6, 4, 11, 22, 9, "white", tint=True).mirror(3, 13, 3, 5, 18, 6, "snow").box(5, 22, 3.4, 11, 27.6, 9.4, "peach").box(4.6, 25, 3, 11.4, 29, 9.8, "white", tint=True).box(4.6, 25, 0.6, 11.4, 26, 3.2, "white", tint=True).mirror(3.4, 18, -2, 5, 20, 5, "white", tint=True).save()
+Shape("racer_front").mirror(3.4, 0, -1, 6.4, 6.6, 2.4, "pink").mirror(3.2, 0, -1.2, 6.6, 1.6, 2.6, "choco").save()
+Shape("racer_back").mirror(3.4, 0, 11.6, 6.4, 6.6, 15, "pink").mirror(3.2, 0, 11.4, 6.6, 1.6, 15.2, "choco").save()
+
+# ---------------------------------------------------------------- odds and ends
+
+s = Shape("beam").box(-16, 6, 6, 32, 10, 10, "brown")
+for i, x in enumerate(range(-15, 27, 6)):
+    s.box(x, 5.4, 5.4, x + 2.4, 10.6, 10.6, "red" if i % 2 else "white").box(x + 3.6, 10, 7.2, x + 5, 12.4, 8.8, "steel").box(x + 3.6, 7.2, 3.6, x + 5, 8.8, 6, "steel")
+s.save()
+Shape("hub").round(6, 0, 20, "steel", "dark").round(7.4, 2, 5, "gold", "gold").round(7.4, 14, 17, "gold", "gold").box(6, 20, 6, 10, 23, 10, "red").save()
+eyes("bomb", W, (200, 30, 30), 3)
+s = Shape("bomb").round(7, 2, 13, "black", "black").round(5, 0.6, 15, "black", "black").box(6, 15, 6, 10, 17, 10, "steel").box(7.2, 17, 7.2, 8.8, 21, 8.8, "bone", turn=("z", 22.5, (8, 17, 8))).box(5.4, 20, 6.8, 8, 22.6, 9.2, "ember").box(5.9, 22.4, 7.2, 7.5, 24, 8.8, "glow").picture("face/bomb", 3, 4.6, 13, 11.6, 0.95)
+s.save()
+Shape("chair").box(-1, 0, -1, 17, 2, 17, "crimson").mirror(-1.3, 0, -1.3, 1.6, 9, 1.6, "gold").mirror(-1.3, 0, 14.4, 1.6, 9, 17.3, "gold").box(-1, 2, -1, 17, 7, 17, "red").box(-1, 7, -1, 17, 8.4, 1.4, "gold").mirror(-1, 7, 1, 1.4, 11, 15, "gold").box(-1, 7, 14.6, 17, 24, 17, "gold").box(1, 9, 14, 15, 22, 14.8, "red").mirror(-1, 24, 14.6, 1.6, 26.4, 17, "yellow").save()
+
+
+def pit(x, y):
+    d, a = math.hypot(x - 31.5, y - 31.5) / 32, math.atan2(y - 31.5, x - 31.5)
+    if d > 0.97:
+        return (0, 0, 0, 0)
+    if d > 0.86:
+        return lerp((150, 90, 240), (255, 180, 255), 0.5 + 0.5 * math.sin(a * 6)) + (255,)
+    swirl = 0.5 + 0.5 * math.sin(a * 3 + d * 14)
+    return lerp((8, 6, 16), (64, 34, 110), swirl * d * 0.8) + (255,)
+
+
+png("pit", 64, 64, pit)
+model("pit", {"all": "pit"}, [box(0, 7.9, 0, 16, 8.1, 16, {"up": ("all", [0, 0, 16, 16])})])
+png("ice", 16, 16, lambda x, y: (235, 250, 255, 200) if min(x, y, 15 - x, 15 - y) < 1 or (x - y) % 11 == 3 and 3 < x < 12 else (150, 214, 255, 96))
+s = Shape("ice")
+t = s._tex("ice")
+for b in ((1, 0, 1, 15, 31, 15), (0, 0, 3, 16, 20, 13), (3, 0, 0, 13, 24, 16)):
+    s.elements.append(box(*b, {f: (t, [0, 0, 16, 16]) for f in ("north", "south", "east", "west", "up")}))
+s.box(-1, 0, -1, 17, 2, 17, "snow").save()
+
 print(len(SHAPES), "shapes,", len(material.done), "materials")

@@ -10,6 +10,7 @@ import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
 import net.azisaba.jg.plugin.arcade.MatchState
+import net.azisaba.jg.plugin.arcade.Prop
 import net.azisaba.jg.plugin.arcade.Puppet
 import net.azisaba.jg.plugin.arcade.Rig
 import net.azisaba.jg.plugin.arcade.Side
@@ -123,6 +124,9 @@ class FreezeTag(c: MatchContext) : ArenaGameBase(c) {
     private val taggers = LinkedHashSet<Gamer>()
     private val iced = HashMap<Gamer, Location>()
     private val thawedAt = HashMap<Gamer, Int>()
+    private val blocks = HashMap<Gamer, Prop>()
+    private val stage by lazy { stage(at(0.5, 65.0, 0.5)) }
+    private fun ice(size: Float, high: Float) = Matrix4f().translate(0f, 0.6f * high, 0f).scale(1.2f * size, 1.2f * high, 1.2f * size)
 
     init {
         pvp = true
@@ -155,6 +159,10 @@ class FreezeTag(c: MatchContext) : ArenaGameBase(c) {
             iced[victim] = victim.player.location
             victim.player.inventory.setHelmet(item(Material.ICE))
             victim.player.freezeTicks = 200
+            blocks[victim] = stage.prop("ice", at = victim.player.location).also { p ->
+                p.pose(ice(1.2f, 0.05f))
+                later(1) { p.pose(ice(1f, 1f), 5) }
+            }
             attacker.point(1, "凍らせた!")
             victim.player.showTitle(titleOf("<aqua><bold>カチーン", "<white>仲間に触ってもらおう", 0, 40))
             tell("<aqua>${victim.name} <gray>が凍った! 残り${free().size}人")
@@ -162,6 +170,10 @@ class FreezeTag(c: MatchContext) : ArenaGameBase(c) {
             checkEnd()
         } else if (attacker !in taggers && victim in iced) {
             iced -= victim
+            blocks.remove(victim)?.let { p ->
+                p.pose(ice(1.5f, 0.02f), 4)
+                later(5) { stage.drop(p) }
+            }
             thawedAt[victim] = ticks
             victim.player.inventory.setHelmet(null)
             victim.player.freezeTicks = 0
@@ -187,6 +199,7 @@ class FreezeTag(c: MatchContext) : ArenaGameBase(c) {
 
     override fun onLeave(g: Gamer) {
         iced -= g
+        blocks.remove(g)?.let { stage.drop(it) }
         taggers -= g
     }
 

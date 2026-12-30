@@ -1,11 +1,14 @@
 package net.azisaba.jg.plugin.arcade.games
 
 import io.papermc.paper.datacomponent.item.ResolvableProfile
+import kotlin.math.abs
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
 import net.azisaba.jg.plugin.arcade.MatchState
+import net.azisaba.jg.plugin.arcade.Prop
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.mm
 import org.bukkit.Color
@@ -22,9 +25,8 @@ import org.bukkit.entity.Mannequin
 import org.bukkit.entity.Player
 import org.bukkit.entity.TextDisplay
 import org.bukkit.event.entity.EntityDamageEvent
+import org.joml.Matrix4f
 import org.joml.Vector3f
-import kotlin.math.abs
-import kotlin.random.Random
 
 /** What a gate does to a crowd. */
 data class GateOp(val kind: Kind, val n: Int) {
@@ -65,6 +67,12 @@ class CrowdRun(c: MatchContext) : Match(c) {
         var z = FAR
         val entities = ArrayList<Entity>()
 
+        /** Models of the same, which move along. */
+        val props = ArrayList<Prop>()
+        private var gone = false
+
+        protected fun prop(model: String, x: Double, dz: Double = 0.0, color: Color? = null): Prop = stage.prop(model, color, at(lane.x + x, 65.0, z + dz)).also { props += it }
+
         /** Hit by a shot at [x], relative to the middle of the lane. */
         abstract fun shot(x: Double, power: Int): Boolean
         abstract fun arrive()
@@ -72,9 +80,15 @@ class CrowdRun(c: MatchContext) : Match(c) {
         fun advance(speed: Double) {
             z -= speed
             entities.forEach { it.teleport(it.location.apply { z -= speed }) }
+            props.forEach { it.move(it.display.location.apply { z -= speed }, 2) }
         }
 
-        fun remove() = entities.forEach { it.remove() }
+        open fun remove() {
+            entities.forEach { it.remove() }
+            if (gone) return
+            gone = true
+            props.forEach { stage.drop(it) }
+        }
 
         protected fun label(x: Double, y: Double, text: String, size: Float): TextDisplay = world.spawn(at(lane.x + x, y, z - 0.4), TextDisplay::class.java) {
             it.text(mm(text))
@@ -93,6 +107,10 @@ class CrowdRun(c: MatchContext) : Match(c) {
                 it.teleportDuration = 2
             }.also { entities += it }
         }
+        private val frames = panels.mapIndexed { i, panel ->
+            stage.instead(panel)
+            prop("gate", side(i) * 2.25).also { it.pose(Matrix4f().translate(0f, 0.72f, 0f).scale(1.44f)) }
+        }
         private val labels = ops.indices.map { label(side(it) * 2.25, 65.9, "", 4f) }
 
         init {
@@ -104,6 +122,7 @@ class CrowdRun(c: MatchContext) : Match(c) {
         private fun show(i: Int) {
             val op = ops[i]
             panels[i].block = (if (i == secret) Material.PURPLE_STAINED_GLASS else if (op.good) Material.LIGHT_BLUE_STAINED_GLASS else Material.RED_STAINED_GLASS).createBlockData()
+            frames[i].paint(Color.fromRGB(if (i == secret) 0xB060FF else if (op.good) 0x3C9CFF else 0xFF4A4A))
             labels[i].text(mm(if (i == secret) "<light_purple><bold>?" else "<white><bold>${op.label}"))
         }
 
@@ -135,8 +154,23 @@ class CrowdRun(c: MatchContext) : Match(c) {
                     it.setGravity(false)
                     it.isSilent = true
                     it.isCollidable = false
-                }
+                }.also { stage.instead(it) }
+                prop("goblin", middle + (i % 3 - 1) * 0.85, i / 3 * 0.95)
             }
+            hop()
+        }
+
+        private var steps = 0
+
+        /** They jump along, each in its own time. */
+        private fun hop() {
+            if (props.none { it.display.isValid }) return
+            steps++
+            props.forEachIndexed { i, p ->
+                val up = (steps + i) % 2 == 0
+                p.pose(Matrix4f().translate(0f, 0.68f + if (up) 0.3f else 0f, 0f).rotateZ(if (up) 0.14f else -0.14f).scale(1.35f, if (up) 1.4f else 1.25f, 1.35f), 5)
+            }
+            later(5) { hop() }
         }
 
         override fun shot(x: Double, power: Int): Boolean {
@@ -165,6 +199,7 @@ class CrowdRun(c: MatchContext) : Match(c) {
     }
 
     private val lanes = LinkedHashMap<Gamer, Lane>()
+    private val stage by lazy { stage(at(0.5, 65.0, 0.5)) }
     private var wave = 0
     private var nextWave = 0
 

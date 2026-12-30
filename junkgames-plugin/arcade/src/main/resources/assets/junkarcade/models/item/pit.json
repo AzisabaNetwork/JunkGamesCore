@@ -1,0 +1,1 @@
+{"textures":{"all":"junkarcade:item/pit","particle":"junkarcade:item/pit"},"elements":[{"from":[0,7.9,0],"to":[16,8.1,16],"faces":{"up":{"texture":"#all","uv":[0,0,16,16]}}}]}

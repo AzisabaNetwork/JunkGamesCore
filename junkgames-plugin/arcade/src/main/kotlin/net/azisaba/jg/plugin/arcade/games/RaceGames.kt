@@ -1,8 +1,17 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
+import net.azisaba.jg.plugin.arcade.Prop
+import net.azisaba.jg.plugin.arcade.Stage
 import net.azisaba.jg.plugin.arcade.circle
 import net.azisaba.jg.plugin.arcade.item
 import org.bukkit.GameMode
@@ -22,13 +31,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.util.Vector
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.random.Random
+import org.joml.Matrix4f
 
 /**
  * Games with a goal: falling sends players back to their checkpoint; the first [places] to arrive
@@ -375,12 +378,23 @@ class RedLight(c: MatchContext) : RaceGame(c) {
         lamp(false)
     }
 
+    /** With the pack: turns its face to the players when they have to stop. */
+    private var daruma: Prop? = null
+
+    private fun daruma(face: Boolean, over: Int) {
+        // standing before the lamp, on the golden finish
+        val turn = if (face) 0f else Math.PI.toFloat()
+        daruma?.pose(Matrix4f().translate(0f, 2.6f, 0f).rotateY(turn).scale(5.2f), over)
+    }
+
     private fun lamp(on: Boolean) = build.fill(-2, 70, 72, 2, 74, 72, if (on) Material.RED_CONCRETE else Material.LIME_CONCRETE)
 
     override fun spawn(g: Gamer, index: Int, total: Int) = at(index % 19 - 8.5, 65.0, -2.5)
 
     override fun onStart() {
         until = freeze * 20 + 60
+        daruma = stage(at(0.5, 65.0, 71.0)).prop("daruma")
+        daruma(face = false, over = 0)
     }
 
     override fun onTick() {
@@ -389,6 +403,9 @@ class RedLight(c: MatchContext) : RaceGame(c) {
             until = ticks + if (red) Random.nextInt(40, 80) else Random.nextInt(25, 90)
             grace = ticks + 12
             lamp(red)
+            // half a turn has no shorter way: over the side
+            daruma?.pose(Matrix4f().translate(0f, 2.9f, 0f).rotateY((Math.PI / 2).toFloat()).rotateZ(if (red) 0.12f else -0.12f).scale(5.2f), 4)
+            later(4) { daruma(red, 4) }
             title(if (red) "<red><bold>とまれ!" else "<green><bold>すすめ!", "", 0, 25)
             sound(if (red) Sound.BLOCK_NOTE_BLOCK_BASS else Sound.BLOCK_NOTE_BLOCK_PLING, 1f)
         }
@@ -500,6 +517,7 @@ class Minefield(c: MatchContext) : RaceGame(c) {
 class MusicalChairs(c: MatchContext) : Match(c) {
     private var sitting = false
     private var until = 0
+    private val chairs = HashMap<Prop, Minecart>()
     private var round = 0
 
     override fun build() {
@@ -510,13 +528,17 @@ class MusicalChairs(c: MatchContext) : Match(c) {
 
     override fun spawn(g: Gamer, index: Int, total: Int) = circle(world, 0.5, 65.0, 0.5, 11.0, total)[index]
 
+    private var seats: Stage? = null
+
     override fun onStart() = music()
 
     private fun music() {
         round++
+        chairs.clear()
         sitting = false
         until = ticks + Random.nextInt(80, 220)
         world.getEntitiesByClass(Minecart::class.java).forEach { it.remove() }
+        seats?.clear()
         title("<light_purple>♪ 音楽スタート ♪", "<gray>音楽が止まったらトロッコに座れ!", 5, 40)
     }
 
@@ -527,13 +549,21 @@ class MusicalChairs(c: MatchContext) : Match(c) {
             sitting = true
             until = ticks + 200
             title("<red><bold>座れ!!", "", 0, 30)
+            val stage = stage(at(0.5, 65.0, 0.5)).also { seats = it }
             repeat(maxOf(1, active.size - 1)) {
                 val r = Random.nextDouble(9.0)
                 val a = Random.nextDouble(PI * 2)
-                world.spawn(at(cos(a) * r + 0.5, 65.1, sin(a) * r + 0.5), Minecart::class.java)
+                val cart = world.spawn(at(cos(a) * r + 0.5, 65.1, sin(a) * r + 0.5), Minecart::class.java)
+                // around the cart, which has to stay there to be clicked
+                val chair = stage.prop("chair", at = cart.location)
+                val turn = Random.nextDouble(PI * 2).toFloat()
+                chair.pose(Matrix4f().translate(0f, 3f, 0f).rotateY(turn).scale(1.2f))
+                later(1) { chair.pose(Matrix4f().translate(0f, 0.6f, 0f).rotateY(turn).scale(1.2f), 4) }
+                chairs[chair] = cart
             }
             return
         }
+        chairs.forEach { (chair, cart) -> if (cart.isValid && cart.location.distanceSquared(chair.display.location) > 0.01) chair.move(cart.location, 2) }
         val standing = active.filter { it.player.vehicle == null }
         val free = world.getEntitiesByClass(Minecart::class.java).any { it.passengers.isEmpty() }
         if (ticks < until && free && standing.isNotEmpty()) return

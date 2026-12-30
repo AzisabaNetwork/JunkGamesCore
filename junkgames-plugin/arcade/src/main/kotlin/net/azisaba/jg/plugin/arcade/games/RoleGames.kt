@@ -1,10 +1,12 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
 import net.azisaba.jg.plugin.arcade.MatchState
+import net.azisaba.jg.plugin.arcade.Prop
 import net.azisaba.jg.plugin.arcade.circle
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.leather
@@ -28,7 +30,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.util.Vector
-import kotlin.random.Random
+import org.joml.Matrix4f
 
 /** Games in a house of random rooms, with one side hunting the other. */
 abstract class MansionGame(c: MatchContext) : Match(c) {
@@ -212,6 +214,22 @@ class MurderMystery(c: MatchContext) : MansionGame(c) {
 class TntTag(c: MatchContext) : ArenaGameBase(c) {
     private val holders = LinkedHashSet<Gamer>()
     private var fuse = 0
+    private val bombs = HashMap<Gamer, Prop>()
+    private val stage by lazy { stage(at(0.5, 65.0, 0.5)) }
+
+    /** Over the heads of the holders, beating faster and faster. */
+    private fun bombs(rest: Int) {
+        bombs.keys.filter { it !in holders || !it.alive || it.id !in gamers }.forEach { g -> bombs.remove(g)?.let { stage.drop(it) } }
+        val beat = maxOf(2, rest / 40)
+        for (g in holders) {
+            if (!g.alive || g.id !in gamers) continue
+            val over = g.player.location.add(0.0, 2.75, 0.0)
+            val p = bombs.getOrPut(g) { stage.prop("bomb", at = over) }
+            p.move(over, 2)
+            val yaw = ((180f - over.yaw) / 180f * Math.PI).toFloat()
+            p.pose(Matrix4f().rotateY(yaw).scale(1f + 0.15f * kotlin.math.sin(ticks * Math.PI / beat / 2).toFloat()), 2)
+        }
+    }
 
     init {
         pvp = true
@@ -263,6 +281,7 @@ class TntTag(c: MatchContext) : ArenaGameBase(c) {
 
     override fun onTick() {
         val rest = fuse - ticks
+        if (ticks % 2 == 0) bombs(rest)
         if (rest > 0) {
             if (rest < 100 && rest % 10 == 0) sound(Sound.BLOCK_NOTE_BLOCK_HAT, 2f)
             if (holders.isEmpty()) round()

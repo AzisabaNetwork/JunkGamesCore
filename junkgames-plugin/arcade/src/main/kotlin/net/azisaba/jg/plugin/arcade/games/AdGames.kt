@@ -364,11 +364,18 @@ class HoleCity(c: MatchContext) : Match(c) {
             it.block = Material.BLACK_CONCRETE.createBlockData()
             it.teleportDuration = 1
         }
+        stage.instead(holes.getValue(g))
+        pits[g] = stage.prop("pit", at = g.player.location)
         resize(g)
     }
 
+    private val pits = HashMap<Gamer, Prop>()
+    private val stage by lazy { stage(at(0.5, 65.0, 0.5)) }
+    private fun pit(g: Gamer, over: Int) = pits[g]?.pose(Matrix4f().translate(0f, 0.06f, 0f).rotateY(-ticks * 0.05f).scale(radius(g).toFloat() * 2, 1f, radius(g).toFloat() * 2), over)
+
     private fun resize(g: Gamer) {
         val r = radius(g).toFloat()
+        pit(g, 5)
         holes[g]?.let { it.transformation = it.transformation.apply { scale.set(Vector3f(r * 1.8f, 0.03f, r * 1.8f)); translation.set(-r * 0.9f, 0.02f, -r * 0.9f) } }
     }
 
@@ -386,6 +393,8 @@ class HoleCity(c: MatchContext) : Match(c) {
         for (g in active) {
             val l = g.player.location
             holes[g]?.teleport(at(l.x, 65.0, l.z))
+            pits[g]?.move(at(l.x, 65.0, l.z), 1)
+            if (ticks % 10 == 0) pit(g, 10)
             if (ticks % 2 != 0) continue
             val r = radius(g)
             val reach = r.toInt() + 1
@@ -415,6 +424,7 @@ class HoleCity(c: MatchContext) : Match(c) {
 
     override fun onLeave(g: Gamer) {
         holes.remove(g)?.remove()
+        pits.remove(g)?.let { stage.drop(it) }
     }
 
     override fun sidebar(g: Gamer) = ranking("")
@@ -508,6 +518,10 @@ class PigDerby(c: MatchContext) : Match(c) {
         var x = START_X
         var body: org.bukkit.entity.Pig? = null
         var sign: org.bukkit.entity.TextDisplay? = null
+
+        /** The body with its jockey, and the legs. */
+        var racer: List<Prop> = emptyList()
+        var stride = 0f
     }
 
     private val pigs = listOf(Dye.RED, Dye.BLUE, Dye.LIME, Dye.YELLOW, Dye.PINK).mapIndexed { i, d -> Runner(d, i * 2.0 + 0.5) }
@@ -536,7 +550,28 @@ class PigDerby(c: MatchContext) : Match(c) {
         return at(index % 13 * 2 - 11.5, 67.0, -5.5 - index / 13)
     }
 
-    override fun onStart() = open()
+    override fun onStart() {
+        pigs.forEach { r -> r.racer = listOf("racer_body", "racer_front", "racer_back").map { stage.prop(it, r.dye.color, at(r.x, 65.0, r.z)) } }
+        open()
+    }
+
+    private val stage by lazy { stage(at(0.5, 65.0, 0.5)) }
+
+    /** Galloping to the right; [ran] since the last time. */
+    private fun gallop(r: Runner, ran: Double) {
+        r.stride += (ran * 3.4).toFloat()
+        val up = kotlin.math.abs(kotlin.math.sin(r.stride)) * minOf(1.0, ran * 6).toFloat()
+        val swing = kotlin.math.sin(r.stride) * minOf(1.0, ran * 5).toFloat() * 0.8f
+        val body = Matrix4f().rotateY((-PI / 2).toFloat()).scale(1.15f).translate(0f, up * 0.16f, 0f)
+        r.racer.forEachIndexed { i, p ->
+            p.move(at(r.x, 65.0, r.z), 2)
+            // legs turn around the hips, 6.5 pixels up
+            val hip = if (i == 1) -0.46f else 0.33f
+            p.pose(if (i == 0) Matrix4f(body).rotateX(-swing * 0.12f).translate(0f, 0.5f, 0f) else Matrix4f(body).translate(0f, 0.41f, hip).rotateX(if (i == 1) swing else -swing).translate(0f, 0.09f, -hip), 2)
+        }
+    }
+
+    private var ran = DoubleArray(0)
 
     private fun open() {
         if (round == ROUNDS) return finishByScore()
@@ -562,6 +597,8 @@ class PigDerby(c: MatchContext) : Match(c) {
                 it.customName(mm("<${r.dye.tag}>${r.dye.label}ブタ"))
                 it.isCustomNameVisible = true
             }
+            stage.instead(r.body!!)
+            gallop(r, 0.0)
             r.sign?.text(mm("<${r.dye.tag}><bold>${r.dye.label}ブタ</bold> <white>${r.odds}倍"))
         }
         tell("<gold>第${round}レース <gray>賭けてください! " + pigs.joinToString(" ") { "<${it.dye.tag}>${it.dye.label}</${it.dye.tag}><white>${it.odds}倍</white>" })
@@ -606,6 +643,10 @@ class PigDerby(c: MatchContext) : Match(c) {
         for (r in pigs) {
             r.x += step(r)
             r.body?.teleport(at(r.x, 65.0, r.z, -90f))
+        }
+        if (ticks % 2 == 0) {
+            pigs.forEachIndexed { i, r -> gallop(r, (r.x - ran.getOrElse(i) { r.x }).coerceAtLeast(0.0)) }
+            ran = DoubleArray(pigs.size) { pigs[it].x }
         }
         if (ticks % 6 == 0) sound(Sound.ENTITY_PIG_STEP, 1f)
         val first = pigs.filter { it.x >= FINISH_X }.maxByOrNull { it.x } ?: return

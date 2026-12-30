@@ -242,11 +242,53 @@ class NumberTower(c: MatchContext) : PuzzleGame<NumberTower.Tower>(c, 14, 11, 5,
     class Tower(g: Gamer, x: Int) : Booth(g, x) {
         val at = IntArray(3)
         var power = 0
+
+        /** Who waits in a room, by column and row. */
+        val foes = HashMap<Pair<Int, Int>, Prop>()
+        var hero: Prop? = null
     }
 
     private var puzzle = TowerPuzzle.random()
 
+    override val modelled get() = true
     override fun booth(g: Gamer, x: Int) = Tower(g, x)
+
+    /** Standing on the floor of a row. */
+    private fun stand(u: Double, r: Int, size: Float): Matrix4f = cell(u, r * 2 - 0.42, 0.35).scale(size).translate(0f, 0.5f, 0f)
+
+    private fun model(room: TowerPuzzle.Room) = when (room.kind) {
+        TowerPuzzle.Room.Kind.DOUBLE -> "bonus_potion"
+        TowerPuzzle.Room.Kind.TRAP -> "trap_spikes"
+        // a quarter of them each, the strongest being dragons
+        TowerPuzzle.Room.Kind.ENEMY -> {
+            val all = puzzle.columns.flatten().filter { it.kind == TowerPuzzle.Room.Kind.ENEMY }.map { it.n }
+            FOES[all.count { it < room.n } * FOES.size / all.size]
+        }
+    }
+
+    private fun furnish(b: Tower, s: Stage) {
+        s.clear()
+        b.foes.clear()
+        s.prop("castle").pose(cell((width - 1) / 2.0, (height - 1) / 2.0, -0.45).scale(width / 3f, height / 3f, 1f))
+        for (c in 0..2) for (r in 0 until TowerPuzzle.ROWS) {
+            s.prop("shelf").pose(cell(c * 5 + 1.5, r * 2 - 0.55, -0.05).scale(4f / 3, 0.28f, 0.8f))
+            b.foes[c to r] = s.prop(model(puzzle.columns[c][r])).also { it.pose(stand(c * 5 + 2.6, r, 1.1f)) }
+        }
+        b.hero = s.prop("hero").also { it.pose(stand(6.5, TowerPuzzle.ROWS, 1.3f).translate(1.9f, 0f, 0f)) }
+    }
+
+    /** Jumps in and through whoever was there. */
+    private fun fight(b: Tower, s: Stage, c: Int, r: Int, won: Boolean) {
+        val hero = b.hero ?: return
+        val foe = b.foes[c to r]
+        hero.pose(stand(c * 5 + 0.6, r, 1.2f), 5)
+        later(5) { hero.pose(stand(c * 5 + 1.3, r, 1.2f).rotateX(if (won) -0.4f else 0.5f), 2) }
+        later(8) { hero.pose(stand(c * 5 + 0.6, r, 1.2f), 4) }
+        if (!won || foe == null) return
+        b.foes -= c to r
+        later(6) { foe.pose(stand(c * 5 + 2.6, r, 1.1f).scale(1.5f, 0.05f, 1.5f), 3) }
+        later(10) { s.drop(foe) }
+    }
     override fun compose(round: Int) {
         puzzle = TowerPuzzle.random()
     }
@@ -254,6 +296,7 @@ class NumberTower(c: MatchContext) : PuzzleGame<NumberTower.Tower>(c, 14, 11, 5,
     override fun reset(b: Tower) {
         b.at.fill(0)
         b.power = puzzle.start
+        b.stage?.let { furnish(b, it) }
         for (c in 0..2) for (r in 0 until TowerPuzzle.ROWS) room(b, c, r)
         power(b)
     }
@@ -270,15 +313,18 @@ class NumberTower(c: MatchContext) : PuzzleGame<NumberTower.Tower>(c, 14, 11, 5,
             room.kind == TowerPuzzle.Room.Kind.DOUBLE -> Material.LIME_CONCRETE
             else -> Material.PURPLE_CONCRETE
         }
-        for (u in 0..3) for (v in 0..1) set(b, c * 5 + u, r * 2 + v, if (r == b.at[c] || room == null || room.kind != TowerPuzzle.Room.Kind.ENEMY) m else Material.BROWN_TERRACOTTA)
-        write(b, c * 5 + 1, r * 2, if (room == null) "" else "<white><bold>${room.label}", 4f, 0.5, 0.4)
+        if (b.stage == null) for (u in 0..3) for (v in 0..1) set(b, c * 5 + u, r * 2 + v, if (r == b.at[c] || room == null || room.kind != TowerPuzzle.Room.Kind.ENEMY) m else Material.BROWN_TERRACOTTA)
+        val color = if (b.stage == null || room == null) "white" else if (room.kind == TowerPuzzle.Room.Kind.ENEMY) (if (r == b.at[c]) "red" else "gray") else if (room.kind == TowerPuzzle.Room.Kind.DOUBLE) "aqua" else "light_purple"
+        write(b, c * 5 + 1, r * 2, if (room == null) "" else "<$color><bold>${room.label}", if (b.stage == null) 4f else 3f, if (b.stage == null) 0.5 else -0.3, 0.4)
     }
 
     override fun play(b: Tower, u: Int, v: Int) {
         val c = u / 5
         val r = v / 2
         if (u % 5 == 4 || c > 2 || r != b.at[c] || r >= TowerPuzzle.ROWS) return
-        val after = puzzle.columns[c][r].enter(b.power) ?: return fail(b, "相手のほうが強かった…")
+        val after = puzzle.columns[c][r].enter(b.power)
+        b.stage?.let { fight(b, it, c, r, after != null) }
+        if (after == null) return fail(b, "相手のほうが強かった…")
         b.power = after
         b.at[c]++
         room(b, c, r)
@@ -286,6 +332,10 @@ class NumberTower(c: MatchContext) : PuzzleGame<NumberTower.Tower>(c, 14, 11, 5,
         power(b)
         b.sound(Sound.ENTITY_PLAYER_ATTACK_CRIT, 1f)
         if (b.at.all { it == TowerPuzzle.ROWS }) solve(b)
+    }
+
+    private companion object {
+        val FOES = listOf("foe_slime", "foe_bat", "foe_bones", "foe_dragon")
     }
 }
 

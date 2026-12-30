@@ -20,14 +20,14 @@ import kotlin.math.PI
  * Poses are matrices relative to [origin], in blocks; the middle of the model (8, 8, 8) is at zero, and its axes are
  * those of the world.
  */
-class Prop(plugin: Plugin, origin: Location, model: String, viewers: Collection<Player>, color: Color? = null, range: Float = 2f) {
+class Prop(plugin: Plugin, origin: Location, private val look: String, viewers: Collection<Player>, color: Color? = null, range: Float = 2f) {
     val display: ItemDisplay = origin.world.spawn(origin.clone().apply { yaw = 0f; pitch = 0f }, ItemDisplay::class.java) {
         it.isPersistent = false
         it.isVisibleByDefault = false
         it.itemDisplayTransform = ItemDisplay.ItemDisplayTransform.NONE
         it.viewRange = range
         it.brightness = Display.Brightness(15, 15)
-        it.setItemStack(stack(model, color))
+        it.setItemStack(stack(look, color))
         it.setTransformationMatrix(Matrix4f().scale(0f))
     }
     private var pose: Matrix4f? = null
@@ -45,6 +45,8 @@ class Prop(plugin: Plugin, origin: Location, model: String, viewers: Collection<
         // items are drawn turned around in displays
         display.setTransformationMatrix(Matrix4f(to).rotateY(PI.toFloat()))
     }
+
+    fun paint(color: Color) = display.setItemStack(stack(look, color))
 
     /** Moves the whole thing, whatever its pose. */
     fun move(to: Location, over: Int) {
