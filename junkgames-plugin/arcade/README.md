@@ -207,6 +207,10 @@ GameSpec("slippery", "つるつる", Material.BLUE_ICE, PVP, 2, 12, 120, "氷の
 ![ゲーム画面](docs/games.png)
 ![ゲーム画面 2](docs/games-2.png)
 
+ロビーの案内役には、カテゴリーごとの屋台と看板が付きます（モデルは `junkgames-core/src/main/resources/assets/junkgames/`）。
+
+![ロビー](docs/lobby.png)
+
 すべて `tools/make_assets.py` が作っています。箱を並べて `Shape("名前").box(x1, y1, z1, x2, y2, z2, "色").save()` と書き、`python3 tools/make_assets.py` を実行すると、モデルとテクスチャが `src/main/resources/assets/junkarcade/` にできます。Blockbench で作ったものを直接置いてもかまいません。
 
 ゲームからは、こう使います。

@@ -18,6 +18,7 @@ import org.bukkit.World
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Display
 import org.bukkit.entity.Entity
+import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Mannequin
 import org.bukkit.entity.Player
 import org.bukkit.entity.TextDisplay
@@ -36,6 +37,7 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.scheduler.BukkitTask
+import org.joml.Matrix4f
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
@@ -47,7 +49,8 @@ import kotlin.math.sin
 /**
  * The lobby the plugin builds in an empty lobby world: a guide for every category of games (click
  * for its menu, found through the locator bar), and a podium where the best players stand in person.
- * Blocks stay in the world; guides and texts are put up again at every start.
+ * Blocks stay in the world; guides and texts are put up again at every start. Who has the resource pack
+ * also sees stalls, signs and trophies; the signs turn on the client, a quarter every [TURN] ticks.
  */
 class Plaza private constructor(private val hub: Hub, private val spawn: Location) : Listener {
     private class Guide(val category: String, val body: Mannequin, val sign: TextDisplay)
@@ -58,6 +61,9 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
     private val z = spawn.blockZ
     private val mm = MiniMessage.miniMessage()
     private val guides = ArrayList<Guide>()
+    private val models = ArrayList<ItemDisplay>()
+    private val signs = ArrayList<ItemDisplay>()
+    private var quarter = 0
     private val winners = ArrayList<Pair<Mannequin, TextDisplay>>()
     private var boardSign: TextDisplay? = null
     private var board = -1
@@ -124,7 +130,7 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
         val categories = hub.entriesByCategory().mapValues { it.value.first().favicon }.toList()
         categories.forEachIndexed { i, (category, icon) ->
             // an arc in front of the arriving, open towards the podium
-            val a = PI / 2 + (if (i % 2 == 0) 1 else -1) * (0.42 + i / 2 * 0.42)
+            val a = PI / 2 + (if (i % 2 == 0) 1 else -1) * (0.5 + i / 2 * 0.42)
             val at = Location(world, x + 0.5 + cos(a) * 11, y + 1.0, z + 0.5 + sin(a) * 11)
             at.direction = spawn.toVector().subtract(at.toVector()).setY(0)
             val color = COLORS[i % COLORS.size]
@@ -135,11 +141,16 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
                 it.getAttribute(Attribute.WAYPOINT_TRANSMIT_RANGE)?.baseValue = 200.0
             }
             guides += Guide(category, body, text(at.clone().add(0.0, 2.35, 0.0), 1.1f))
+            // the models look north, a yaw of 180; their floor is a block and a half below their middle
+            val turn = ((180f - at.yaw) / 180f * PI).toFloat()
+            model(at, "booth", Matrix4f().rotateY(turn).scale(BOOTH).translate(0f, 1.5f, 0f), color)
+            signs += model(at.clone().add(0.0, 3 * BOOTH + 0.75, 0.0), "sign_" + (SIGNS[category] ?: "other"), spin(0))
         }
         for ((dx, height, scale) in listOf(Triple(0, 3, 1.3), Triple(-3, 2, 1.1), Triple(3, 1, 1.0))) {
             val at = Location(world, x + dx + 0.5, y + height + 1.0, z + PODIUM + 0.5, 180f, 0f)
             winners += stand(at) { it.getAttribute(Attribute.SCALE)?.baseValue = scale } to text(at.clone().add(0.0, 2.1 * scale + 0.2, 0.0), 1f)
         }
+        for (side in listOf(-5.6, 5.6)) model(Location(world, x + 0.5 + side, y + 1.0, z + PODIUM + 0.5), "trophy", Matrix4f().scale(1.6f).translate(0f, 1.5f, 0f))
         boardSign = text(Location(world, x + 0.5, y + 8.2, z + PODIUM + 0.5), 2f)
         task = hub.core.plugin.server.scheduler.runTaskTimer(hub.core.plugin, Runnable { tick() }, 1, 4)
     }
@@ -162,10 +173,42 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
         it.transformation = it.transformation.apply { scale.set(size) }
     }
 
+    private fun model(at: Location, name: String, pose: Matrix4f, color: Color? = null) = world.spawn(at.clone().apply { yaw = 0f; pitch = 0f }, ItemDisplay::class.java) {
+        it.isPersistent = false
+        it.isVisibleByDefault = false
+        it.itemDisplayTransform = ItemDisplay.ItemDisplayTransform.NONE
+        it.brightness = Display.Brightness(15, 15)
+        it.setItemStack(ItemStack(Material.PAPER).apply {
+            editMeta { meta ->
+                meta.itemModel = NamespacedKey("junkgames", name)
+                if (color != null) meta.setCustomModelDataComponent(meta.customModelDataComponent.apply { colors = listOf(color) })
+            }
+        })
+        // items are drawn turned around in displays
+        it.setTransformationMatrix(Matrix4f(pose).rotateY(PI.toFloat()))
+    }.also { models += it }
+
+    private fun spin(quarter: Int) = Matrix4f().rotateY((quarter * PI / 2).toFloat())
+
+    /** Without the pack a model would be a purple block. */
+    private fun reveal(p: Player) {
+        val dressed = hub.hasResourcePack(p)
+        for (m in models) if (p.canSee(m) != dressed) if (dressed) p.showEntity(hub.core.plugin, m) else p.hideEntity(hub.core.plugin, m)
+    }
+
     private fun tick() {
         val players = world.players
         ticks++
         if (players.isEmpty()) return
+        if (ticks % 5 == 0) players.forEach(::reveal)
+        if (ticks % (TURN / 4) == 0) {
+            quarter = (quarter + 1) % 4
+            for (s in signs) {
+                s.interpolationDelay = 0
+                s.interpolationDuration = TURN
+                s.setTransformationMatrix(spin(quarter))
+            }
+        }
         for (g in guides) {
             // look at whoever is close
             val near = players.minBy { it.location.distanceSquared(g.body.location) }
@@ -219,7 +262,7 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
     fun close() {
         task?.cancel()
         chunks().forEach { (cx, cz) -> world.removePluginChunkTicket(cx, cz, hub.core.plugin) }
-        (guides.flatMap { listOf(it.body, it.sign) } + winners.flatMap { listOf(it.first, it.second) } + listOfNotNull(boardSign)).forEach { it.remove() }
+        (guides.flatMap { listOf(it.body, it.sign) } + winners.flatMap { listOf(it.first, it.second) } + models + listOfNotNull(boardSign)).forEach { it.remove() }
     }
 
     // ---------------------------------------------------------------- behaviour
@@ -285,7 +328,13 @@ class Plaza private constructor(private val hub: Hub, private val spawn: Locatio
     companion object {
         private const val RADIUS = 24
         private const val PODIUM = 17
-        private val COLORS = listOf(Color.AQUA, Color.RED, Color.LIME, Color.YELLOW, Color.FUCHSIA, Color.ORANGE, Color.WHITE, Color.BLUE, Color.GREEN, Color.SILVER)
+        private val COLORS = listOf(0x3CC8E0, 0xE8484C, 0x7CCB4A, 0xF5C93A, 0xEE6FB0, 0xF58F35, 0x35B8A2, 0x4A78E8, 0x3F9450, 0x9A62DC).map { Color.fromRGB(it) }
+        private const val BOOTH = 1.4f
+        private const val TURN = 80
+        private val SIGNS = mapOf(
+            "広告のアレ" to "ad", "サバイバル" to "survival", "PvP" to "pvp", "アクション" to "action", "レース" to "race", "鬼ごっこ・役職" to "role",
+            "頭脳・建築" to "brain", "パーティー" to "party", "アスレチック" to "parkour",
+        )
         private val SKINS = listOf("alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri")
 
         /** Builds the plaza when the lobby is empty, and runs it where it was built before. */

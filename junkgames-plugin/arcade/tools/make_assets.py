@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the simple models of JunkArcade into src/main/resources/assets. Needs nothing but Python.
+"""Draws the simple models of JunkArcade, and those of the lobby, into src/main/resources/assets. Needs nothing but Python.
 
 Run it after changing something here; models made in Blockbench can simply be put next to the results.
 """
@@ -7,6 +7,7 @@ import json, math, random, struct, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / "src/main/resources/assets/junkarcade"
+SPACE = "junkarcade"
 SIDE = math.tan(math.radians(22.5))
 
 
@@ -25,8 +26,8 @@ def write(path, data):
 
 
 def model(name, textures, elements, tinted=False):
-    write(f"models/item/{name}.json", {"textures": {k: f"junkarcade:item/{v}" for k, v in textures.items()} | {"particle": f"junkarcade:item/{next(iter(textures.values()))}"}, "elements": elements})
-    item = {"type": "minecraft:model", "model": f"junkarcade:item/{name}"}
+    write(f"models/item/{name}.json", {"textures": {k: f"{SPACE}:item/{v}" for k, v in textures.items()} | {"particle": f"{SPACE}:item/{next(iter(textures.values()))}"}, "elements": elements})
+    item = {"type": "minecraft:model", "model": f"{SPACE}:item/{name}"}
     if tinted:
         item["tints"] = [{"type": "minecraft:custom_model_data", "index": 0, "default": 16777215}]
     write(f"items/{name}.json", {"model": item})
@@ -638,4 +639,55 @@ for b in ((1, 0, 1, 15, 31, 15), (0, 0, 3, 16, 20, 13), (3, 0, 0, 13, 24, 16)):
     s.elements.append(box(*b, {f: (t, [0, 0, 16, 16]) for f in ("north", "south", "east", "west", "up")}))
 s.box(-1, 0, -1, 17, 2, 17, "snow").save()
 
-print(len(SHAPES), "shapes,", len(material.done), "materials")
+# ================================================================ the lobby, which belongs to the core
+
+ROOT, SPACE = ROOT.parents[6] / "junkgames-core/src/main/resources/assets/junkgames", "junkgames"
+material.done = set()
+
+# a stall around the guide of a category, in its colour; its floor is at -16 and its front looks north
+s = Shape("booth", tinted=True)
+s.box(-15, -16, -4, 31, -15, 28, "tan").box(-16, -16, -5, 32, -15.4, 29, "white", tint=True)
+s.box(-13, -15, 26, 29, 25, 27, "navy").box(-13, 3, 25.6, 29, 4.4, 26, "gold").box(-13, 23, 25.4, 29, 25, 26, "gold")
+for z in (-4, 25):
+    s.mirror(-15, -15, z, -12, 30, z + 3, "white", tint=True).mirror(-15.6, -15, z - 0.6, -11.4, -12, z + 3.6, "gold").mirror(-15.4, 22, z - 0.4, -11.6, 23.4, z + 3.4, "gold")
+s.mirror(-15, -15, 2, -9, -4, 22, "tan").mirror(-15.6, -4, 1.4, -8.4, -2.6, 22.6, "white", tint=True)
+for i in range(8):
+    x = -16 + i * 6
+    s.box(x, 30, -5, x + 6, 31.4, 29, "white", tint=i % 2 == 0).box(x, 25.5 if i % 2 else 24.5, -6, x + 6, 31.4, -5, "white", tint=i % 2 == 0)
+# wares and lamps
+s.mirror(-13.6, -2.6, 5, -10.4, 1, 8.2, "red").mirror(-13.2, -2.6, 11, -10.8, 2, 13.4, "sky").mirror(-13.6, -2.6, 16, -10.4, 0, 19.4, "yellow")
+s.mirror(-9.4, 26, -3, -6.6, 28.8, -0.2, "glow").mirror(-8.4, 28.8, -2, -7.6, 30, -1.2, "dark")
+s.save()
+
+# what floats above the stalls; the middle is at (8, 8, 8)
+layers("sign/play", 32, (rect(0, 0, 16, 16), (60, 120, 236)), (circle_(8, 8, 5.6), (255, 255, 255)), (poly((6.2, 4.8), (11.6, 8), (6.2, 11.2)), (236, 64, 72)))
+Shape("sign_ad").box(2.5, -1, 6.6, 13.5, 17, 9.4, "black").box(2, -0.4, 7, 14, 16.4, 9, "steel").picture("sign/play", 3.4, 1.6, 12.6, 15.2, 6.55).picture("sign/play", 3.4, 1.6, 12.6, 15.2, 9.45, "south").box(6.8, -0.4, 6.4, 9.2, 0.8, 9.6, "steel").save()
+Shape("sign_survival").box(1, 1, 2.5, 15, 8, 13.5, "brown").box(1, 8.6, 2.5, 15, 13, 13.5, "tan").box(0.6, 8, 2.1, 15.4, 8.8, 13.9, "dark").mirror(0.6, 0.8, 2.1, 2.6, 13.3, 13.9, "gold").box(6.6, 6, 1.4, 9.4, 10, 2.6, "gold").box(7.4, 7, 1.2, 8.6, 8.4, 1.5, "black").save()
+s = Shape("sign_pvp")
+for angle, z in ((45, 6.6), (-45, 8.6)):
+    t = ("z", angle, (8, 8, 8))
+    s.box(6.8, 3, z, 9.2, 18, z + 1, "steel", turn=t).box(7.6, 3, z - 0.2, 8.4, 19.4, z + 1.2, "white", turn=t).box(4.6, 1.6, z - 0.5, 11.4, 3.2, z + 1.5, "gold", turn=t).box(7.2, -2.4, z - 0.1, 8.8, 1.6, z + 1.1, "choco", turn=t).box(6.8, -4, z - 0.4, 9.2, -2.2, z + 1.4, "red", turn=t)
+s.save()
+s = Shape("sign_action")
+# row by row, from the top
+for i, (x1, x2) in enumerate(((7, 13), (6.2, 12), (5.4, 11), (4.6, 10), (3.8, 13), (3, 12), (7, 11), (6.4, 9.8), (5.8, 8.4), (5.2, 7))):
+    s.box(x1, 16 - i * 2, 6.4, x2, 18 - i * 2, 9.6, "yellow" if i < 6 else "gold")
+s.save()
+s = Shape("sign_race").box(1.4, -3, 7.2, 3, 19, 8.8, "tan").box(1, 18.6, 6.8, 3.4, 20.6, 9.2, "gold")
+for i in range(5):
+    for j in range(4):
+        s.box(3 + i * 2.6, 8 + j * 2.6, 7.5 + (0.5, 0, -0.5, 0, 0.5)[i], 5.6 + i * 2.6, 10.6 + j * 2.6, 8.5 + (0.5, 0, -0.5, 0, 0.5)[i], "black" if (i + j) % 2 else "white")
+s.save()
+Shape("sign_role").box(2, 2, 6, 14, 14, 10, "red").box(3.4, 0.4, 6.4, 12.6, 2, 10, "red").box(3, 14, 6.4, 13, 15.4, 10, "crimson").mirror(3, 14, 6.6, 5.2, 18, 9, "bone", turn=("z", 22.5, (4, 14, 8))).mirror(3.6, 8, 5.5, 6.8, 10.4, 6.2, "glow").mirror(4.9, 8.4, 5.2, 6, 9.8, 5.6, "black").mirror(3, 10.8, 5.2, 7, 12, 6.2, "black", turn=("z", -22.5, (5, 11, 6))).box(6.9, 5.8, 4.8, 9.1, 8, 6.2, "crimson").box(4.4, 3, 5.5, 11.6, 5, 6.2, "black").mirror(4.6, 3, 5.1, 5.8, 6, 6, "white").save()
+Shape("sign_brain").round(5.6, 6, 15, "yellow", "yellow").round(4, 4, 17, "glow", "glow").round(3, 0, 4.2, "steel", "steel").round(3.4, 0.6, 1.4, "dark", "dark").round(3.4, 2.4, 3.2, "dark", "dark").round(1.6, -1.2, 0, "black", "black").save()
+Shape("sign_party").box(2, 0, 2, 14, 10, 14, "pink").box(1.4, 10, 1.4, 14.6, 13, 14.6, "purple").box(6.8, -0.2, 1.2, 9.2, 13.3, 14.8, "yellow").box(1.2, -0.2, 6.8, 14.8, 13.3, 9.2, "yellow").mirror(3.4, 13, 6.8, 7.6, 16.4, 9.2, "yellow", turn=("z", -22.5, (8, 13, 8))).box(6.8, 13, 6.6, 9.2, 15, 9.4, "gold").save()
+Shape("sign_parkour").box(4.6, 0, 1.6, 11.4, 5.6, 14, "red").box(4.8, 5.6, 7.4, 11.2, 13, 14.2, "red").box(4.2, -1.6, 0.8, 11.8, 0.2, 14.6, "white").box(4.5, 11.6, 7, 11.5, 13.6, 14.6, "white").box(6, 5.4, 3.4, 10, 6.4, 7.4, "white").mirror(3, 6, 9, 4.8, 8, 17, "snow").mirror(3, 8.2, 9, 4.8, 10.2, 19, "white").mirror(3, 10.4, 9, 4.8, 12.4, 21, "snow").save()
+layers("sign/question", 32, (rect(0, 0, 16, 16), (255, 196, 54)), (rect(0, 0, 16, 1), (190, 122, 24)), (rect(0, 15, 16, 16), (190, 122, 24)), (rect(0, 0, 1, 16), (190, 122, 24)), (rect(15, 0, 16, 16), (190, 122, 24)),
+       (either(minus(minus(circle_(8, 6, 3.6), circle_(8, 6, 1.6)), rect(0, 6.4, 7, 16)), rect(7, 7.6, 9, 10.6), rect(7, 11.6, 9, 13.6)), (255, 255, 255)))
+s = Shape("sign_other")
+t = s._tex("sign/question")
+s.elements.append(box(1, 1, 1, 15, 15, 15, {f: (t, [0, 0, 16, 16]) for f in ("north", "south", "east", "west", "up", "down")}))
+s.save()
+Shape("trophy").round(5.6, -16, -13, "black", "black").round(4.4, -13, -11.6, "gold", "gold").round(1.5, -11.6, -4, "gold", "gold").round(2.4, -8, -6.6, "yellow", "yellow").round(4, -4, -1, "gold", "gold").round(6, -1, 9, "gold", "amber").round(6.7, 9, 11, "yellow", "amber").mirror(-1.6, 6, 7, 2, 7.8, 9, "gold").mirror(-1.6, 1, 7, 0.2, 7, 9, "gold").mirror(-1.6, 0, 7, 2.4, 1.8, 9, "gold").box(6.4, 2, 1.7, 9.6, 6.4, 2.4, "white").save()
+
+print(len(SHAPES), "shapes")
