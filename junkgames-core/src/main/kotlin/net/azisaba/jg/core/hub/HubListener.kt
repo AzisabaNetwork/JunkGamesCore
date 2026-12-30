@@ -4,6 +4,7 @@ import io.papermc.paper.chat.ChatRenderer
 import io.papermc.paper.event.player.AsyncChatEvent
 import net.azisaba.jg.core.Core
 import net.azisaba.jg.sdk.IJunkGame
+import net.azisaba.jg.sdk.ResourcePack
 import net.azisaba.jg.sdk.event.PlayerChatEvent
 import net.azisaba.jg.sdk.event.PlayerJoinEvent
 import net.azisaba.jg.sdk.event.PlayerQuitEvent
@@ -21,6 +22,7 @@ import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerCommandSendEvent
+import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerQuitEvent as BukkitQuitEvent
 import org.bukkit.event.player.PlayerJoinEvent as BukkitJoinEvent
@@ -46,7 +48,18 @@ class HubListener(private val core: Core, private val hub: Hub) : Listener {
     }
 
     @EventHandler
+    fun onPack(e: PlayerResourcePackStatusEvent) {
+        if (e.id != ResourcePack.ID) return
+        when (e.status) {
+            PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED -> hub.dressed += e.player.uniqueId
+            PlayerResourcePackStatusEvent.Status.ACCEPTED, PlayerResourcePackStatusEvent.Status.DOWNLOADED -> {}
+            else -> hub.dressed -= e.player.uniqueId
+        }
+    }
+
+    @EventHandler
     fun onQuit(e: BukkitQuitEvent) {
+        hub.dressed -= e.player.uniqueId
         Typing.cancel(e.player)
         core.instances.onQuit(e.player)
         hub.menu.forget(e.player)

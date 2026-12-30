@@ -1,0 +1,16 @@
+# パックを配る HTTP サーバーのポート
+port: 8085
+
+# プレイヤーがダウンロードに使う URL（外から port につながるもの）。空ならパックを配りません。
+# 環境変数 JUNKPACK_PUBLIC_URL があれば、そちらを使います。
+public-url: ''
+
+# true にすると、断った人はサーバーに入れません。false なら、断っても普通のブロックの見た目で遊べます
+required: false
+prompt: '<yellow>JunkGames の見た目を良くするリソースパックです</yellow><newline><gray>入れなくても遊べます'
+
+# ほかのプラグインが作ったパック（plugins/ からの相対パス）。あれば assets を取り込みます
+include-zips:
+  - ModelEngine/resource pack.zip
+  - BetterModel/build.zip
+  - MythicMobs/Generation.zip

@@ -48,6 +48,9 @@ interface JunkGamesSdk {
     /** Takes the guide (or any other dialog) off the screen, because the match starts now. */
     fun closeGuide(player: Player)
 
+    /** Whether [player] sees the models of the [ResourcePack]. Show plain blocks to the others. */
+    fun hasResourcePack(player: Player): Boolean
+
     companion object {
         @Volatile
         private var instance: JunkGamesSdk? = null

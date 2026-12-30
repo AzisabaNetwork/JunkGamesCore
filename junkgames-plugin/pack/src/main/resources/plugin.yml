@@ -1,0 +1,16 @@
+name: JunkPack
+version: '${version}'
+main: net.azisaba.jg.plugin.pack.JunkPack
+api-version: '26.3'
+description: 全プラグインの assets/ を1つのリソースパックにまとめて配る
+authors: [ AzisabaNetwork ]
+depend: [ JunkGamesCore ]
+softdepend: [ ModelEngine, BetterModel, MythicMobs ]
+commands:
+  junkpack:
+    description: リソースパックを作り直して、オンラインの人に送り直す
+    usage: /<command> reload
+    permission: junkpack.reload
+permissions:
+  junkpack.reload:
+    default: op

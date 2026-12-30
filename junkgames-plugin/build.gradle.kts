@@ -29,6 +29,6 @@ tasks.register<Copy>("pluginJars") {
 tasks.register<Sync>("serverPlugins") {
     description = "Collects what runs on the JunkGames server (the core and every plugin but the samples) into build/server-plugins"
     from(project(":junkgames-core").tasks.named("shadowJar"))
-    subprojects.filter { !it.name.contains("sample") }.forEach { p -> from(p.tasks.named("jar")) }
+    subprojects.filter { !it.name.contains("sample") }.forEach { p -> from(p.tasks.named(if (p.pluginManager.hasPlugin("com.gradleup.shadow")) "shadowJar" else "jar")) }
     into(rootProject.layout.buildDirectory.dir("server-plugins"))
 }

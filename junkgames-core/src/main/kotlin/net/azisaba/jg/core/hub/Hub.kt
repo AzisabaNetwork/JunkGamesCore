@@ -162,6 +162,11 @@ class Hub(private val plugin: Plugin) : JunkGamesSdk {
         }, null, 15)
     }
 
+    /** Those who have loaded the pack. */
+    val dressed: MutableSet<java.util.UUID> = ConcurrentHashMap.newKeySet()
+
+    override fun hasResourcePack(player: Player): Boolean = player.uniqueId in dressed
+
     /** Runs [task] where state shared by all worlds may be changed. */
     fun global(task: () -> Unit) = core.capabilities.execution.runGlobal(core.plugin, task)
 

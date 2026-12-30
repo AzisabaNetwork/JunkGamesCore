@@ -9,6 +9,7 @@ JunkGames で使う個別のプラグインはここに置きます。プラグ�
 | [`arcade/`](arcade) | JunkArcade | ミニゲーム詰め合わせ（83 個） |
 | [`junk-survival/`](junk-survival) | JunkSurvival | めちゃくちゃサバイバル |
 | [`parkour/`](parkour) | Parkour | アスレチック |
+| [`pack/`](pack) | JunkPack | 全プラグインの `assets/` を1つのリソースパックにして配る |
 | [`quick-menu/`](quick-menu) | JunkGamesQuickMenu | G キーと ESC メニューから遊べるようにする |
 | [`random-sound/`](random-sound) | RandomSound | ランダムに音が鳴る（リズムワールド） |
 
