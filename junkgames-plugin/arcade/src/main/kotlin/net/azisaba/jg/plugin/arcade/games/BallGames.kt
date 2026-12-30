@@ -1,9 +1,13 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
+import net.azisaba.jg.plugin.arcade.Prop
 import net.azisaba.jg.plugin.arcade.Side
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.leather
@@ -21,9 +25,9 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.util.Vector
+import org.joml.Matrix4f
+import org.joml.Quaternionf
 import org.joml.Vector3f
-import kotlin.math.abs
-import kotlin.random.Random
 
 /** サッカー with a ball of our own, since entities do not bounce well. */
 class Soccer(c: MatchContext) : Match(c) {
@@ -32,6 +36,8 @@ class Soccer(c: MatchContext) : Match(c) {
     private var pos = Vector(0.5, 66.0, 0.5)
     private var speed = Vector()
     private var ball: BlockDisplay? = null
+    private var model: Prop? = null
+    private val roll = Quaternionf()
     private var kicker: Gamer? = null
     private var pause = 0
     private val kickedAt = HashMap<Gamer, Int>()
@@ -74,6 +80,12 @@ class Soccer(c: MatchContext) : Match(c) {
             it.transformation = it.transformation.apply { scale.set(Vector3f(0.9f, 0.9f, 0.9f)); translation.set(-0.45f, -0.45f, -0.45f) }
             it.teleportDuration = 1
             it.isGlowing = true
+        }
+        val s = stage(at(0.5, 66.0, 0.5))
+        s.instead(ball!!)
+        model = s.prop("ball").also {
+            it.pose(Matrix4f().scale(0.95f))
+            it.display.isGlowing = true
         }
     }
 
@@ -122,6 +134,12 @@ class Soccer(c: MatchContext) : Match(c) {
             speed.z *= -0.7
         }
         ball?.teleport(at(pos.x, pos.y, pos.z))
+        model?.let {
+            it.move(at(pos.x, pos.y, pos.z), 1)
+            // rolls the way it goes
+            val way = hypot(speed.x, speed.z)
+            if (way > 0.01) it.pose(Matrix4f().rotate(roll.premul(Quaternionf().rotateAxis((way / 0.45).toFloat(), (speed.z / way).toFloat(), 0f, (-speed.x / way).toFloat()))).scale(0.95f), 1)
+        }
         if (speed.lengthSquared() > 0.3) world.spawnParticle(Particle.CLOUD, pos.x, pos.y, pos.z, 1, 0.0, 0.0, 0.0, 0.0)
     }
 
@@ -140,6 +158,7 @@ class Soccer(c: MatchContext) : Match(c) {
         speed = Vector()
         kicker = null
         ball?.teleport(at(0.5, 68.0, 0.5))
+        model?.move(at(0.5, 68.0, 0.5), 0)
         later(20) { active.forEach { it.player.teleport(home(it)) } }
     }
 

@@ -1,9 +1,17 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
+import net.azisaba.jg.plugin.arcade.Prop
+import net.azisaba.jg.plugin.arcade.Stage
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.mm
 import org.bukkit.Color
@@ -18,10 +26,7 @@ import org.bukkit.entity.TextDisplay
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
-import kotlin.math.abs
-import kotlin.math.floor
-import kotlin.math.hypot
-import kotlin.random.Random
+import org.joml.Matrix4f
 
 /** A player's place in front of their own wall. */
 open class Booth(val gamer: Gamer, val x: Int) {
@@ -30,6 +35,9 @@ open class Booth(val gamer: Gamer, val x: Int) {
 
     /** Texts on the wall by cell. */
     val texts = HashMap<Pair<Int, Int>, TextDisplay>()
+
+    /** Models before the wall, when the player has the resource pack; games draw with blocks otherwise. */
+    var stage: Stage? = null
 }
 
 /**
@@ -46,12 +54,19 @@ abstract class WallGame<B : Booth>(c: MatchContext, protected val width: Int, pr
     protected abstract fun booth(g: Gamer, x: Int): B
     protected abstract fun press(b: B, u: Int, v: Int)
 
+    /** Whether the game has models for its [Booth.stage]. */
+    protected open val modelled: Boolean get() = false
+
+    /** The place of a cell for models; fractions are fine, whole numbers are the middle. [out] is towards the player. */
+    protected fun cell(u: Double, v: Double, out: Double = 0.0): Matrix4f = Matrix4f().translate((width / 2 - u).toFloat(), (v + 0.5).toFloat(), (0.5 - out).toFloat())
+
     override fun build() {}
 
     override fun spawn(g: Gamer, index: Int, total: Int): Location {
         val x = (index - total / 2) * (width + 7)
         val b = booth(g, x)
         booths[g] = b
+        if (modelled && dressed(g.player)) b.stage = stage(at(x + 0.5, 65.0, 7.0), range = NEIGHBOURS)
         val left = x + width / 2
         build.fill(left - width, 64, -4, left + 1, 64, 8, Material.POLISHED_ANDESITE)
         build.walls(x - 2, 65, STAND - 2, x + 2, 67, STAND + 2, Material.BARRIER)
@@ -114,7 +129,10 @@ abstract class WallGame<B : Booth>(c: MatchContext, protected val width: Int, pr
     }
 
     override fun onLeave(g: Gamer) {
-        booths.remove(g)?.let { b -> b.texts.values.forEach { it.remove() } }
+        booths.remove(g)?.let { b ->
+            b.texts.values.forEach { it.remove() }
+            b.stage?.clear()
+        }
     }
 
     override fun onDamage(g: Gamer, e: EntityDamageEvent) {
@@ -128,6 +146,9 @@ abstract class WallGame<B : Booth>(c: MatchContext, protected val width: Int, pr
     override fun onTimeUp() = finishByScore()
 
     protected companion object {
+        /** Models of walls further away are not drawn, there can be hundreds of them. */
+        const val NEIGHBOURS = 0.6f
+
         /** Middle of the booth. */
         const val STAND = -1
     }
@@ -340,12 +361,36 @@ class WaterSort(c: MatchContext) : PuzzleGame<WaterSort.Rack>(c, 17, 7, 5, 90) {
 class ParkingJam(c: MatchContext) : PuzzleGame<ParkingJam.Lot>(c, JamPuzzle.SIZE, JamPuzzle.SIZE, 5, 60) {
     class Lot(g: Gamer, x: Int) : Booth(g, x) {
         val cars = ArrayList<JamPuzzle.Car>()
+        val models = HashMap<JamPuzzle.Car, Prop>()
     }
 
     private var puzzle = JamPuzzle(emptyList())
     private val paints = listOf("RED", "BLUE", "YELLOW", "LIME", "ORANGE", "PURPLE", "PINK", "WHITE", "CYAN").map { Dye.valueOf(it).block("CONCRETE") }
 
+    private val shades = listOf(0xF04848, 0x3C82F6, 0xFFC93C, 0x5CC96A, 0xFF8C3C, 0xA060F0, 0xFF8CC0, 0xF4F4F8, 0x30B8B0).map { Color.fromRGB(it) }
+
+    override val modelled get() = true
     override fun booth(g: Gamer, x: Int) = Lot(g, x)
+
+    /** Seen from above, [ahead] cells further on. */
+    private fun place(car: JamPuzzle.Car, ahead: Float): Matrix4f {
+        val u = car.cells.map { it.first }.average()
+        val v = car.cells.map { it.second }.average()
+        // cells count to the left, the world to the right
+        return cell(u + car.dx * ahead, v + car.dy * ahead, -0.05).rotateZ((atan2(car.dy.toDouble(), -car.dx.toDouble()) + PI / 2).toFloat()).rotateX((-PI / 2).toFloat()).scale(0.94f)
+    }
+
+    private fun park(b: Lot, s: Stage) {
+        s.clear()
+        b.models.clear()
+        s.prop("lot").pose(cell(4.0, 4.0, -0.45).scale(3f, 3f, 1f))
+        b.cars.forEachIndexed { i, car ->
+            val p = s.prop(if (car.cells.size > 2) "truck" else "car", shades[car.color % shades.size])
+            b.models[car] = p
+            p.pose(place(car, 0f).scale(0.01f))
+            later(2 + i / 2) { p.pose(place(car, 0f), 5) }
+        }
+    }
     override fun compose(round: Int) {
         puzzle = JamPuzzle.random(8 + round * 2)
     }
@@ -353,6 +398,7 @@ class ParkingJam(c: MatchContext) : PuzzleGame<ParkingJam.Lot>(c, JamPuzzle.SIZE
     override fun reset(b: Lot) {
         b.cars.clear()
         b.cars += puzzle.cars
+        b.stage?.let { return park(b, it) }
         for (u in 0 until width) for (v in 0 until height) {
             set(b, u, v, Material.GRAY_CONCRETE_POWDER)
             write(b, u, v, "")
@@ -370,11 +416,21 @@ class ParkingJam(c: MatchContext) : PuzzleGame<ParkingJam.Lot>(c, JamPuzzle.SIZE
         val car = b.cars.firstOrNull { u to v in it.cells } ?: return
         if (puzzle.blocked(car, b.cars)) {
             b.lockedUntil = ticks + 25
+            b.models[car]?.let { p ->
+                p.pose(place(car, 0.3f), 2)
+                later(3) { p.pose(place(car, 0f), 4) }
+            }
             b.sound(Sound.BLOCK_ANVIL_LAND, 1.6f)
             return b.gamer.player.sendActionBar(mm("<red>ガシャン! 前がふさがっている"))
         }
         b.cars -= car
-        draw(b, car, false)
+        val model = b.models.remove(car)
+        if (model == null) draw(b, car, false)
+        else {
+            model.pose(place(car, 13f), 16)
+            later(9) { model.pose(place(car, 13f).scale(0.001f), 5) }
+            later(18) { b.stage?.drop(model) }
+        }
         b.sound(Sound.ENTITY_MINECART_RIDING, 2f)
         if (b.cars.isEmpty()) solve(b)
     }
@@ -385,6 +441,10 @@ class TripleTiles(c: MatchContext) : PuzzleGame<TripleTiles.Pile>(c, 9, 7, 4, 90
     class Pile(g: Gamer, x: Int) : Booth(g, x) {
         var stacks: List<MutableList<Int>> = emptyList()
         val tray = ArrayList<Int>()
+
+        /** What lies on every place, the lowest first: one model for each of the two upmost pieces. */
+        var piles: List<ArrayList<Prop>> = emptyList()
+        val held = ArrayList<Pair<Int, Prop>>()
     }
 
     private var puzzle = TriplePuzzle(emptyList())
@@ -392,7 +452,47 @@ class TripleTiles(c: MatchContext) : PuzzleGame<TripleTiles.Pile>(c, 9, 7, 4, 90
         Material.MELON, Material.PUMPKIN, Material.DIAMOND_BLOCK, Material.TNT, Material.HAY_BLOCK, Material.SLIME_BLOCK, Material.BOOKSHELF, Material.REDSTONE_BLOCK, Material.PURPUR_BLOCK, Material.SEA_LANTERN,
     )
 
+    private val pictures = listOf("apple", "cherry", "star", "heart", "gem", "clover", "moon", "bolt", "flower", "fish")
+
+    override val modelled get() = true
     override fun booth(g: Gamer, x: Int) = Pile(g, x)
+
+    private fun spot(i: Int, below: Int): Matrix4f = cell(i % COLUMNS + below * 0.09, 2.0 + i / COLUMNS + below * 0.09, 0.35 - below * 0.3).scale(0.94f)
+
+    private fun deal(b: Pile, s: Stage) {
+        s.clear()
+        b.held.clear()
+        s.prop("felt").pose(cell(4.0, 3.0, -0.4).scale(width.toFloat(), height.toFloat(), 1f))
+        s.prop("shelf").pose(cell(4.0, -0.45, 0.1).scale(TriplePuzzle.TRAY / 3f + 0.1f, 0.35f, 1f))
+        b.piles = b.stacks.mapIndexed { i, stack ->
+            ArrayList(stack.takeLast(2).map { s.prop("tile_${pictures[it]}") }).also { models ->
+                models.forEachIndexed { k, p ->
+                    p.pose(spot(i, models.lastIndex - k).scale(0.01f))
+                    later(2 + i / 3) { p.pose(spot(i, models.lastIndex - k), 5) }
+                }
+            }
+        }
+    }
+
+    /** The upmost piece goes into the tray; three of a kind disappear. */
+    private fun take(b: Pile, s: Stage, i: Int, face: Int) {
+        val models = b.piles[i]
+        val p = models.removeLast()
+        b.stacks[i].getOrNull(b.stacks[i].size - 2)?.let { below -> models.add(0, s.prop("tile_${pictures[below]}").also { it.pose(spot(i, 1)) }) }
+        models.lastOrNull()?.pose(spot(i, 0), 4)
+        b.held += face to p
+        b.held.sortBy { it.first }
+        b.held.forEachIndexed { k, (_, q) -> q.pose(cell(1.0 + k, 0.25, 0.7).scale(0.94f), 5) }
+        val three = b.held.filter { it.first == face }
+        if (three.size < 3) return
+        b.held.removeAll(three)
+        three.forEach { (_, q) ->
+            later(6) { q.pose(cell(2.0 + b.held.count { it.first < face }, 0.9, 1.0).scale(1.15f), 3) }
+            later(10) { q.pose(cell(2.0 + b.held.count { it.first < face }, 0.9, 1.0).rotateZ(1.5f).scale(0.001f), 4) }
+            later(16) { s.drop(q) }
+        }
+        later(11) { b.held.forEachIndexed { k, (_, q) -> q.pose(cell(1.0 + k, 0.25, 0.7).scale(0.94f), 4) } }
+    }
     override fun compose(round: Int) {
         puzzle = TriplePuzzle.random(COLUMNS * ROWS, 1 + round / 2 + 1, minOf(faces.size, 6 + round))
     }
@@ -400,6 +500,7 @@ class TripleTiles(c: MatchContext) : PuzzleGame<TripleTiles.Pile>(c, 9, 7, 4, 90
     override fun reset(b: Pile) {
         b.stacks = puzzle.stacks.map { it.toMutableList() }
         b.tray.clear()
+        b.stage?.let { return deal(b, it) }
         for (u in 0 until width) for (v in 0 until height) set(b, u, v, Material.AIR)
         b.stacks.indices.forEach { draw(b, it) }
         tray(b)
@@ -420,10 +521,15 @@ class TripleTiles(c: MatchContext) : PuzzleGame<TripleTiles.Pile>(c, 9, 7, 4, 90
     override fun play(b: Pile, u: Int, v: Int) {
         val s = b.stacks.getOrNull((v - 2) * COLUMNS + u)?.takeIf { v >= 2 && it.isNotEmpty() } ?: return
         val size = b.tray.size
-        val fine = TriplePuzzle.put(b.tray, s.removeLast())
-        draw(b, b.stacks.indexOfFirst { it === s })
+        val i = b.stacks.indexOfFirst { it === s }
+        val face = s.removeLast()
+        val fine = TriplePuzzle.put(b.tray, face)
         b.tray.sort()
-        tray(b)
+        val stage = b.stage
+        if (stage != null) take(b, stage, i, face) else {
+            draw(b, i)
+            tray(b)
+        }
         b.sound(if (b.tray.size < size) Sound.ENTITY_PLAYER_LEVELUP else Sound.UI_BUTTON_CLICK, 1.5f)
         if (!fine) fail(b, "トレイがいっぱい!") else if (b.stacks.all { it.isEmpty() }) solve(b)
     }
@@ -469,6 +575,7 @@ class OddOneOut(c: MatchContext) : PuzzleGame<Booth>(c, 13, 8, 10, 15) {
 class Merge2048(c: MatchContext) : WallGame<Merge2048.Board>(c, 12, 8) {
     class Board(g: Gamer, x: Int) : Booth(g, x) {
         var board = MergeBoard()
+        val models = HashMap<Int, Prop>()
     }
 
     private val colors = listOf(
@@ -476,7 +583,48 @@ class Merge2048(c: MatchContext) : WallGame<Merge2048.Board>(c, 12, 8) {
         Material.YELLOW_CONCRETE, Material.LIME_CONCRETE, Material.GREEN_CONCRETE, Material.LIGHT_BLUE_CONCRETE, Material.BLUE_CONCRETE, Material.PURPLE_CONCRETE, Material.MAGENTA_CONCRETE, Material.BLACK_CONCRETE,
     )
 
+    override val modelled get() = true
     override fun booth(g: Gamer, x: Int) = Board(g, x)
+
+    private fun spot(i: Int, out: Double = 0.0): Matrix4f = cell(u(i), i / 4 * 2 + 0.5, out).scale(1.94f, 1.94f, 1f)
+
+    /** The board is square, in the middle of the wall. */
+    private fun u(i: Int) = i % 4 * 2 + 2.5
+
+    private fun lay(b: Board, s: Stage) {
+        s.clear()
+        b.models.clear()
+        s.prop("board").pose(cell(5.5, 3.5, -0.42).scale(8.4f, 8.4f, 1f))
+        for (i in 0..15) s.prop("num_slot").pose(spot(i, -0.2))
+        b.board.cells.forEachIndexed { i, n -> if (n > 0) appear(b, s, i, n) }
+    }
+
+    private fun appear(b: Board, s: Stage, i: Int, n: Int) {
+        val p = s.prop("num_${minOf(n, 15)}")
+        b.models[i] = p
+        p.pose(spot(i).scale(0.05f))
+        later(1) { p.pose(spot(i), 3) }
+    }
+
+    /** Everything slides, then what met becomes one. */
+    private fun slide(b: Board, s: Stage, moves: List<MergeBoard.Move>) {
+        val before = HashMap(b.models)
+        b.models.clear()
+        for (m in moves) {
+            val p = before[m.from] ?: continue
+            p.pose(spot(m.to), 3)
+            if (!m.merges) {
+                b.models[m.to] = p
+                continue
+            }
+            later(4) { s.drop(p) }
+            if (b.models.containsKey(m.to)) continue
+            val both = s.prop("num_${minOf(b.board.cells[m.to], 15)}")
+            b.models[m.to] = both
+            later(3) { both.pose(spot(m.to, 0.2).scale(1.18f), 0) }
+            later(5) { both.pose(spot(m.to), 3) }
+        }
+    }
     override fun onStart() = booths.values.forEach { draw(it) }
 
     override fun kit(p: Player, g: Gamer) {
@@ -484,6 +632,7 @@ class Merge2048(c: MatchContext) : WallGame<Merge2048.Board>(c, 12, 8) {
     }
 
     private fun draw(b: Board) {
+        b.stage?.let { return lay(b, it) }
         for (row in 0..3) for (col in 0..3) {
             val n = b.board.cells[row * 4 + col]
             for (u in 0..2) for (v in 0..1) set(b, col * 3 + u, row * 2 + v, colors[minOf(n, colors.lastIndex)])
@@ -499,10 +648,15 @@ class Merge2048(c: MatchContext) : WallGame<Merge2048.Board>(c, 12, 8) {
     }
 
     private fun push(b: Board, way: Pair<Int, Int>) {
+        val moves = b.board.moves(way.first, way.second)
         val points = b.board.push(way.first, way.second)
         if (points < 0) return b.sound(Sound.BLOCK_NOTE_BLOCK_BASS)
         b.gamer.score += points
+        val stage = b.stage
+        if (stage != null) slide(b, stage, moves)
+        val old = b.board.cells.copyOf()
         b.board.add()
+        if (stage != null) b.board.cells.indices.firstOrNull { old[it] != b.board.cells[it] }?.let { appear(b, stage, it, b.board.cells[it]) }
         b.sound(if (points > 0) Sound.ENTITY_EXPERIENCE_ORB_PICKUP else Sound.UI_BUTTON_CLICK, minOf(2f, 0.7f + points / 200f))
         if (points > 0) b.gamer.player.sendActionBar(mm("<green>+$points"))
         if (points >= 512) tell("<gold>${b.gamer.name} が ${b.board.cells.max().let { 1 shl it }} を作った!")
@@ -510,8 +664,9 @@ class Merge2048(c: MatchContext) : WallGame<Merge2048.Board>(c, 12, 8) {
             b.gamer.player.showTitle(titleOf("<red>動けない!", "<gray>新しい盤で続けよう（点数はそのまま）", 0, 40))
             b.board = MergeBoard()
             b.lockedUntil = ticks + 40
+            return draw(b)
         }
-        draw(b)
+        if (stage == null) draw(b)
     }
 
     override fun sidebar(g: Gamer) = ranking()
@@ -524,19 +679,32 @@ class CookieFactory(c: MatchContext) : WallGame<CookieFactory.Plant>(c, 15, 9) {
         var total = 0.0
         val owned = IntArray(MACHINES.size)
         var golden: Pair<Int, Int>? = null
+        var cookie: Prop? = null
+        var gold: Prop? = null
+        var turn = 0f
         val income get() = MACHINES.indices.sumOf { owned[it] * MACHINES[it].makes }
     }
 
     class Machine(val name: String, val icon: Material, val price: Double, val makes: Double)
 
+    override val modelled get() = true
     override fun booth(g: Gamer, x: Int) = Plant(g, x)
+
+    private fun round(b: Plant, size: Float): Matrix4f = cell(3.0, 3.0, 0.3).rotateZ(b.turn).scale(6.6f * size, 6.6f * size, 3f)
+
+    private fun furnish(b: Plant, s: Stage) {
+        s.prop("backdrop").pose(cell((width - 1) / 2.0, (height - 1) / 2.0, -0.45).scale(width / 3f, height.toFloat(), 1f))
+        b.cookie = s.prop("cookie").also { it.pose(round(b, 1f)) }
+        MODELS.forEachIndexed { i, m -> s.prop(m).pose(cell(8.0, i.toDouble(), 0.2).rotateY(-0.35f).scale(0.8f)) }
+    }
 
     override fun kit(p: Player, g: Gamer) {
         p.inventory.setItem(0, item(Material.COOKIE, "<gold>左の大きなクッキーを連打、右で設備を買う"))
     }
 
     override fun onStart() = booths.values.forEach { b ->
-        for (u in 0..6) for (v in 0..6) if (hypot(u - 3.0, v - 3.0) < 3.4) set(b, u, v, if (Random.nextInt(6) == 0) Material.BROWN_CONCRETE else Material.ORANGE_TERRACOTTA)
+        b.stage?.let { furnish(b, it) }
+        if (b.stage == null) for (u in 0..6) for (v in 0..6) if (hypot(u - 3.0, v - 3.0) < 3.4) set(b, u, v, if (Random.nextInt(6) == 0) Material.BROWN_CONCRETE else Material.ORANGE_TERRACOTTA)
         MACHINES.indices.forEach { shop(b, it) }
         show(b)
     }
@@ -545,7 +713,7 @@ class CookieFactory(c: MatchContext) : WallGame<CookieFactory.Plant>(c, 15, 9) {
 
     private fun shop(b: Plant, i: Int) {
         val m = MACHINES[i]
-        set(b, 8, i, m.icon)
+        if (b.stage == null) set(b, 8, i, m.icon)
         val color = if (b.money >= price(b, i)) "green" else "gray"
         write(b, 9, i, "<$color>${m.name} ×${b.owned[i]} <white>${short(price(b, i))}枚", 1.5f, 2.0)
     }
@@ -565,7 +733,7 @@ class CookieFactory(c: MatchContext) : WallGame<CookieFactory.Plant>(c, 15, 9) {
         b.lockedUntil = ticks + 1
         if (u to v == b.golden) {
             b.golden = null
-            set(b, u, v, Material.AIR)
+            hide(b, u, v)
             val bonus = 50 + b.income * 12 + b.money * 0.1
             earn(b, bonus)
             b.sound(Sound.ENTITY_PLAYER_LEVELUP)
@@ -574,6 +742,10 @@ class CookieFactory(c: MatchContext) : WallGame<CookieFactory.Plant>(c, 15, 9) {
         }
         if (u < 7) {
             earn(b, 1 + b.income * 0.08)
+            b.cookie?.let { p ->
+                p.pose(round(b, 0.93f), 1)
+                later(2) { p.pose(round(b, 1f), 3) }
+            }
             b.sound(Sound.ENTITY_GENERIC_EAT, 1.6f)
             world.spawnParticle(Particle.ITEM, b.x + width / 2 - 2.5, 68.5, 6.5, 4, 0.8, 0.8, 0.1, 0.02, ItemStack(Material.COOKIE))
             return show(b)
@@ -588,7 +760,16 @@ class CookieFactory(c: MatchContext) : WallGame<CookieFactory.Plant>(c, 15, 9) {
         show(b)
     }
 
+    private fun hide(b: Plant, u: Int, v: Int) {
+        b.gold?.let { b.stage?.drop(it) } ?: set(b, u, v, Material.AIR)
+        b.gold = null
+    }
+
     override fun onTick() {
+        if (ticks % 40 == 0) for (b in booths.values) {
+            b.turn += 0.25f
+            b.cookie?.pose(round(b, 1f), 40)
+        }
         if (ticks % 5 != 0) return
         for (b in booths.values) {
             earn(b, b.income / 4)
@@ -603,11 +784,19 @@ class CookieFactory(c: MatchContext) : WallGame<CookieFactory.Plant>(c, 15, 9) {
         val at = 9 + Random.nextInt(6) to 7 + Random.nextInt(2)
         for (b in booths.values) {
             b.golden = at
-            set(b, at.first, at.second, Material.GOLD_BLOCK)
+            val stage = b.stage
+            if (stage == null) set(b, at.first, at.second, Material.GOLD_BLOCK) else {
+                val p = stage.prop("cookie_gold")
+                b.gold = p
+                val place = cell(at.first.toDouble(), at.second.toDouble(), 0.4)
+                p.pose(Matrix4f(place).scale(0.01f))
+                later(1) { p.pose(Matrix4f(place).scale(1.25f), 5) }
+                for (i in 0..4) later(8 + i * 12) { p.pose(Matrix4f(place).rotateZ(if (i % 2 == 0) 0.35f else -0.35f).scale(1.25f), 10) }
+            }
             b.sound(Sound.BLOCK_BELL_USE, 2f)
             later(70) {
                 if (b.golden == at) b.golden = null
-                set(b, at.first, at.second, Material.AIR)
+                hide(b, at.first, at.second)
             }
         }
     }
@@ -615,6 +804,8 @@ class CookieFactory(c: MatchContext) : WallGame<CookieFactory.Plant>(c, 15, 9) {
     override fun sidebar(g: Gamer) = gamers.values.sortedByDescending { it.score }.take(8).map { "<white>${it.name} <yellow>${short(it.score.toDouble())}枚" }
 
     companion object {
+        private val MODELS = listOf("shop_cursor", "shop_granny", "shop_field", "shop_mine", "shop_factory", "shop_portal")
+
         val MACHINES = listOf(
             Machine("カーソル", Material.LEVER, 15.0, 1.5), Machine("おばあちゃん", Material.PLAYER_HEAD, 80.0, 9.0), Machine("畑", Material.HAY_BLOCK, 400.0, 45.0),
             Machine("鉱山", Material.COAL_ORE, 2000.0, 230.0), Machine("工場", Material.BLAST_FURNACE, 11000.0, 1300.0), Machine("異世界ゲート", Material.CRYING_OBSIDIAN, 60000.0, 8000.0),

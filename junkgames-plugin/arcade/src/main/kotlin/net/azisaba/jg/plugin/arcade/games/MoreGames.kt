@@ -1,11 +1,19 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
 import net.azisaba.jg.plugin.arcade.MatchState
+import net.azisaba.jg.plugin.arcade.Puppet
+import net.azisaba.jg.plugin.arcade.Rig
 import net.azisaba.jg.plugin.arcade.Side
+import net.azisaba.jg.plugin.arcade.Stage
 import net.azisaba.jg.plugin.arcade.circle
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.leather
@@ -37,16 +45,12 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.util.Vector
+import org.joml.Matrix4f
 import org.joml.Vector3f
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
-import kotlin.random.Random
 
 /** 隕石: warnings on the ground, then craters. */
 class Meteors(c: MatchContext) : FloorGame(c, 9.0) {
-    private class Rock(val x: Int, val z: Int, val size: Int, val lands: Int, val body: BlockDisplay)
+    private class Rock(val x: Int, val z: Int, val size: Int, val lands: Int, val body: BlockDisplay, val stage: Stage)
 
     private val rocks = ArrayList<Rock>()
 
@@ -81,15 +85,26 @@ class Meteors(c: MatchContext) : FloorGame(c, 9.0) {
         val x = aim?.blockX ?: Random.nextInt(-15, 16)
         val z = aim?.blockZ ?: Random.nextInt(-15, 16)
         val s = size * 1.4f
-        rocks += Rock(x, z, size, ticks + 45, world.spawn(at(x + 0.5, FLOOR + 37.0, z + 0.5), BlockDisplay::class.java) {
+        val body = world.spawn(at(x + 0.5, FLOOR + 37.0, z + 0.5), BlockDisplay::class.java) {
             it.block = Material.MAGMA_BLOCK.createBlockData()
             it.transformation = it.transformation.apply { scale.set(Vector3f(s, s, s)); translation.set(-s / 2, 0f, -s / 2) }
             it.teleportDuration = 1
-        })
+        }
+        val stage = stage(at(x + 0.5, FLOOR + 1.0, z + 0.5))
+        stage.instead(body)
+        val p = stage.prop("meteor")
+        val axis = Vector3f(Random.nextFloat() - 0.5f, Random.nextFloat() - 0.5f, Random.nextFloat() + 0.2f).normalize()
+        fun fly(height: Float, turn: Float) = Matrix4f().translate(height * 0.35f, height, 0f).rotate(turn, axis).scale(s * 1.15f)
+        p.pose(fly(36f, 0f))
+        // half a turn at most at a time, or it would take the short way round
+        later(1) { p.pose(fly(18f, 2.6f), 22) }
+        later(23) { p.pose(fly(0.6f, 5.2f), 22) }
+        rocks += Rock(x, z, size, ticks + 45, body, stage)
     }
 
     private fun land(r: Rock) {
         r.body.remove()
+        r.stage.clear()
         for (y in FLOOR - 1..FLOOR) build.disc(r.x, y, r.z, if (y == FLOOR) r.size else r.size - 1, Material.AIR)
         val l = at(r.x + 0.5, FLOOR + 1.0, r.z + 0.5)
         world.spawnParticle(Particle.EXPLOSION, l, 4, 1.0, 0.3, 1.0)
@@ -190,6 +205,36 @@ class FreezeTag(c: MatchContext) : ArenaGameBase(c) {
 class TitanHunt(c: MatchContext) : Match(c) {
     private var titan: Gamer? = null
 
+    /** The ogre everyone but its player sees. */
+    private var puppet: Puppet? = null
+    private var stage: Stage? = null
+
+    override fun onStart() {
+        val g = titan?.takeIf { it.id in gamers } ?: return
+        if (!allDressed()) return
+        val others = dressed().filter { it != g.player }
+        val s = stage(g.player.location, others)
+        stage = s
+        puppet = Puppet(s, Rig.OGRE, 5.4f)
+        g.player.isInvisible = true
+        others.forEach { it.sendEquipmentChange(g.player, org.bukkit.inventory.EquipmentSlot.HAND, ItemStack(Material.AIR)) }
+    }
+
+    private fun undress() {
+        stage?.clear()
+        stage = null
+        puppet = null
+    }
+
+    override fun onLeave(g: Gamer) {
+        if (g === titan) undress()
+    }
+
+    override fun onDeath(g: Gamer, killer: Gamer?) {
+        if (g === titan) undress()
+        super.onDeath(g, killer)
+    }
+
     init {
         pvp = true
         naturalRegen = false
@@ -241,6 +286,7 @@ class TitanHunt(c: MatchContext) : Match(c) {
     override fun onUse(g: Gamer, item: ItemStack?, e: PlayerInteractEvent) {
         if (g !== titan || item?.type != Material.BONE || g.player.hasCooldown(Material.BONE)) return
         g.player.setCooldown(Material.BONE, 80)
+        puppet?.act(Puppet.Action.SMASH)
         val l = g.player.location
         world.playSound(l, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 0.5f)
         world.spawnParticle(Particle.EXPLOSION, l, 15, 4.0, 0.3, 4.0)
@@ -252,6 +298,7 @@ class TitanHunt(c: MatchContext) : Match(c) {
 
     override fun onTick() {
         val g = titan?.takeIf { it.alive && it.id in gamers } ?: return
+        if (ticks % 2 == 0) puppet?.update(g.player.location, 2)
         if (ticks % 10 != 0) return
         // being under the feet hurts
         val l = g.player.location
@@ -261,7 +308,10 @@ class TitanHunt(c: MatchContext) : Match(c) {
 
     override fun onHit(attacker: Gamer, victim: Gamer, e: EntityDamageByEntityEvent) {
         if (attacker !== titan && victim !== titan) e.isCancelled = true
-        else if (attacker === titan && e.cause == EntityDamageEvent.DamageCause.ENTITY_ATTACK) e.damage = maxOf(e.damage, 6.0)
+        else if (attacker === titan && e.cause == EntityDamageEvent.DamageCause.ENTITY_ATTACK) {
+            e.damage = maxOf(e.damage, 6.0)
+            puppet?.act(Puppet.Action.STRIKE)
+        }
         else if (victim === titan) attacker.score += maxOf(1, e.damage.toInt())
     }
 

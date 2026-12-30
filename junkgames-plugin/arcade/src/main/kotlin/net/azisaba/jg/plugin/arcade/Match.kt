@@ -229,6 +229,18 @@ abstract class Match(private val context: MatchContext) {
     /** Whether [p] sees models of the resource pack. */
     protected fun dressed(p: Player): Boolean = JunkGamesSdk.get().hasResourcePack(p)
 
+    /** Everyone who sees models. */
+    protected fun dressed(): List<Player> = gamers.values.map { it.player }.filter { dressed(it) }
+
+    /**
+     * For things players hit or shoot at: the client only lets them hit what it shows, so the plain creature has to be
+     * there, invisible, for all or for none.
+     */
+    protected fun allDressed(): Boolean = gamers.values.all { dressed(it.player) }
+
+    /** A place for models, seen by those who can. */
+    protected fun stage(origin: Location, viewers: Collection<Player> = dressed(), range: Float = 2f) = Stage(plugin, origin, viewers, range)
+
     /** Runs once after [delay] ticks, unless the match is closed before. */
     protected fun later(delay: Int, run: () -> Unit) {
         tasks += Task(age + maxOf(1, delay), 0, run)

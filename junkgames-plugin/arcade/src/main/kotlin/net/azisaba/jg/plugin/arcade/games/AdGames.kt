@@ -1,9 +1,18 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.math.PI
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
+import net.azisaba.jg.plugin.arcade.Prop
+import net.azisaba.jg.plugin.arcade.Puppet
+import net.azisaba.jg.plugin.arcade.Rig
+import net.azisaba.jg.plugin.arcade.Stage
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.mm
 import org.bukkit.Location
@@ -18,11 +27,8 @@ import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffectType
+import org.joml.Matrix4f
 import org.joml.Vector3f
-import kotlin.math.hypot
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
-import kotlin.random.Random
 
 /**
  * Three columns of things held up by pins. Pulling a pin drops the lowest one onto the king.
@@ -76,6 +82,11 @@ class PinPull(c: MatchContext) : Match(c) {
         var spent = 0
         var lockedUntil = 0
         var king: Villager? = null
+
+        /** With the resource pack: a pin and what it holds, for every row of every column. */
+        var stage: Stage? = null
+        var puppet: Puppet? = null
+        val held = List(3) { ArrayList<Pair<Prop, Prop>>() }
     }
 
     private val boards = LinkedHashMap<Gamer, Board>()
@@ -99,6 +110,7 @@ class PinPull(c: MatchContext) : Match(c) {
         build.fill(x - 5, 65, 8, x + 5, 75, 8, Material.DEEPSLATE_TILES)
         build.fill(x - 4, 65, 7, x + 4, 68, 7, Material.AIR)
         for (px in listOf(x - 5, x + 5)) build.fill(px, 65, 7, px, 75, 7, Material.GOLD_BLOCK)
+        if (dressed(g.player)) boards[g]!!.stage = stage(at(x + 0.5, 65.0, 7.5))
         return at(x + 0.5, 65.0, 0.5, 0f, -20f)
     }
 
@@ -132,7 +144,55 @@ class PinPull(c: MatchContext) : Match(c) {
             it.equipment.setHelmet(ItemStack(Material.GOLDEN_HELMET))
             it.customName(mm("<gold>王様"))
         }
+        b.stage?.let { return furnish(b, it) }
         draw(b)
+    }
+
+    private fun furnish(b: Board, s: Stage) {
+        s.clear()
+        b.held.forEach { it.clear() }
+        s.instead(b.king!!)
+        s.prop("castle").pose(Matrix4f().translate(0f, 5.5f, 0.35f).scale(3f, 11f / 3, 1f))
+        s.prop("throne").pose(Matrix4f().translate(0f, 0.62f, 0.1f).scale(1.25f))
+        b.puppet = Puppet(s, Rig.KING, 1.15f)
+        for (c in 0..2) for (row in 0..2) hang(b, s, c, row)
+    }
+
+    private fun side(c: Int) = (1 - c) * 3f
+    private fun pin(c: Int, row: Int, out: Float): Matrix4f = Matrix4f().translate(side(c) + (if (c == 0) out else if (c == 2) -out else 0f), 4.35f + row * 2, -0.25f - if (c == 1) out * 0.5f else 0f).rotateY(if (c == 2) 0f else PI.toFloat()).scale(0.95f)
+    private fun load(c: Int, height: Float): Matrix4f = Matrix4f().translate(side(c), height + 0.55f, -0.25f)
+
+    private fun hang(b: Board, s: Stage, c: Int, row: Int) {
+        val thing = puzzle.columns[c].getOrNull(b.pulled[c] + row) ?: return
+        val pin = s.prop("pin")
+        val drop = s.prop("drop_${thing.name.lowercase()}")
+        b.held[c] += pin to drop
+        pin.pose(pin(c, row, 3f).scale(0.01f))
+        drop.pose(load(c, 4.6f + row * 2).scale(0.01f))
+        later(1) {
+            pin.pose(pin(c, row, 0f), 5)
+            drop.pose(load(c, 4.6f + row * 2), 5)
+        }
+    }
+
+    /** The lowest pin of [c] comes out, its load falls to the king, and the others move up behind. */
+    private fun fall(b: Board, s: Stage, c: Int, then: () -> Unit) {
+        val (pin, drop) = b.held[c].removeAt(0)
+        pin.pose(pin(c, 0, 4f), 5)
+        later(2) { drop.pose(load(c, 1.2f).setTranslation(side(c) * 0.35f, 2.2f, -0.5f), 6) }
+        later(8) {
+            s.drop(pin)
+            s.drop(drop)
+            then()
+        }
+        b.held[c].forEachIndexed { row, (p, d) ->
+            later(5) {
+                p.pose(pin(c, row, 0f), 6)
+                d.pose(load(c, 4.6f + row * 2), 6)
+            }
+        }
+        val round = round
+        later(8) { if (round == this.round && b.held[c].size == 2) hang(b, s, c, 2) }
     }
 
     private fun draw(b: Board) {
@@ -161,13 +221,26 @@ class PinPull(c: MatchContext) : Match(c) {
         val p = b.gamer.player
         val thing = puzzle.columns[column].getOrNull(b.pulled[column]) ?: return
         b.pulled[column]++
-        b.lockedUntil = ticks + 6
-        draw(b)
         p.playSound(p.location, Sound.BLOCK_CHAIN_BREAK, 1f, 1.2f)
+        val s = b.stage
+        if (s == null) {
+            b.lockedUntil = ticks + 6
+            draw(b)
+            return arrive(b, thing)
+        }
+        // it is decided when it lands
+        b.lockedUntil = ticks + 12
+        val round = round
+        fall(b, s, column) { if (round == this.round && !breakTime && b.gamer.id in gamers) arrive(b, thing) }
+    }
+
+    private fun arrive(b: Board, thing: PinPuzzle.Thing) {
+        val p = b.gamer.player
         val at = at(b.x + 0.5, 66.5, 7.0)
         when (thing) {
             PinPuzzle.Thing.GOLD -> {
                 b.saved = true
+                b.puppet?.act(Puppet.Action.CHEER)
                 b.spent += ticks - began
                 if (++b.rescues == ROUNDS) submit(b.gamer, b.spent * 50L)
                 val rank = boards.values.count { it.saved }
@@ -188,7 +261,8 @@ class PinPull(c: MatchContext) : Match(c) {
                 world.spawnParticle(if (thing == PinPuzzle.Thing.TNT) Particle.EXPLOSION else Particle.LAVA, at, 12, 0.6, 0.4, 0.1)
                 p.playSound(p.location, if (thing == PinPuzzle.Thing.TNT) Sound.ENTITY_GENERIC_EXPLODE else Sound.ENTITY_VILLAGER_DEATH, 1f, 1f)
                 p.showTitle(titleOf("<red><bold>FAIL", "<gray>3秒後にやり直し", 0, 40))
-                b.king?.remove()
+                if (b.stage == null) b.king?.remove()
+                b.puppet?.act(Puppet.Action.HURT)
                 b.lockedUntil = ticks + 60
                 val now = round
                 later(59) { if (round == now && !breakTime && b.gamer.id in gamers) reset(b) }
@@ -197,6 +271,7 @@ class PinPull(c: MatchContext) : Match(c) {
     }
 
     override fun onTick() {
+        if (ticks % 2 == 0) for (b in boards.values) b.puppet?.update(at(b.x + 0.5, 65.45, 7.35, 180f), 2)
         if (breakTime) {
             if (ticks >= until) next()
         } else if (ticks >= until || boards.values.all { it.saved }) {
@@ -207,7 +282,9 @@ class PinPull(c: MatchContext) : Match(c) {
     }
 
     override fun onLeave(g: Gamer) {
-        boards.remove(g)?.king?.remove()
+        val b = boards.remove(g) ?: return
+        b.king?.remove()
+        b.stage?.clear()
     }
 
     override fun onEntityDamage(target: Entity, attacker: Gamer?, e: EntityDamageEvent) {

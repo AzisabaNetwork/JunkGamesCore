@@ -1,10 +1,18 @@
 package net.azisaba.jg.plugin.arcade.games
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 import net.azisaba.jg.plugin.arcade.Dye
 import net.azisaba.jg.plugin.arcade.Gamer
 import net.azisaba.jg.plugin.arcade.Match
 import net.azisaba.jg.plugin.arcade.MatchContext
 import net.azisaba.jg.plugin.arcade.MatchState
+import net.azisaba.jg.plugin.arcade.Prop
+import net.azisaba.jg.plugin.arcade.Puppet
+import net.azisaba.jg.plugin.arcade.Rig
+import net.azisaba.jg.plugin.arcade.Stage
 import net.azisaba.jg.plugin.arcade.circle
 import net.azisaba.jg.plugin.arcade.item
 import net.azisaba.jg.plugin.arcade.mm
@@ -36,10 +44,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffectType
 import org.bukkit.util.Vector
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.random.Random
+import org.joml.Matrix4f
 
 /** Score games on a fenced meadow. */
 abstract class MeadowGame(c: MatchContext, protected val radius: Int) : Match(c) {
@@ -123,6 +128,52 @@ class SheepShearing(c: MatchContext) : MeadowGame(c, 20) {
 class WhackAMole(c: MatchContext) : Match(c) {
     private val holes = ArrayList<Location>()
     private val moles = HashMap<Entity, Int>()
+    private val kinds = HashMap<Entity, Material>()
+
+    /** With the resource pack: the models of a mole, and whether it is going down already. */
+    private val looks = HashMap<Entity, Look>()
+
+    private class Look(val stage: Stage, val parts: List<Prop>, var leaving: Boolean = false) {
+        /** [out] of the hole, from 0 to 1. */
+        fun show(out: Float, over: Int, turn: Float, flat: Float = 1f) = parts.forEachIndexed { i, p ->
+            val wave = if (i == 0) 0f else 0.12f
+            p.pose(Matrix4f().translate(0f, (out - 1) * 1.35f, 0f).rotateY(turn).scale(1.25f, 1.25f * flat, 1.25f).translate(0f, 0.5f + wave * out, 0f), over)
+        }
+    }
+
+    override fun onStart() {
+        pretty = allDressed()
+    }
+
+    private var pretty = false
+
+    private fun dig(mole: Entity, hole: Location, kind: Material) {
+        val s = stage(hole)
+        val name = when (kind) {
+            Material.PIGLIN_HEAD -> "mole_gold"
+            Material.CREEPER_HEAD -> "mole_bomb"
+            else -> "mole"
+        }
+        val look = Look(s, listOf(name, "${name}_paw_l", "${name}_paw_r").map { s.prop(it) })
+        looks[mole] = look
+        val near = active.minByOrNull { it.player.location.distanceSquared(hole) }?.player?.location ?: hole
+        val turn = kotlin.math.atan2(hole.x - near.x, hole.z - near.z).toFloat()
+        look.show(0f, 0, turn)
+        later(1) { look.show(1.08f, 4, turn) }
+        later(6) { if (!look.leaving) look.show(1f, 2, turn) }
+        turns[mole] = turn
+    }
+
+    private val turns = HashMap<Entity, Float>()
+
+    /** Back into the hole, or flat when it was hit. */
+    private fun bury(mole: Entity, hit: Boolean) {
+        kinds -= mole
+        val look = looks.remove(mole) ?: return
+        look.leaving = true
+        look.show(if (hit) 1f else 0f, 3, turns.remove(mole) ?: 0f, if (hit) 0.25f else 1f)
+        later(if (hit) 7 else 4) { look.stage.clear() }
+    }
 
     init {
         freeze = 3
@@ -146,17 +197,28 @@ class WhackAMole(c: MatchContext) : Match(c) {
     }
 
     override fun onTick() {
-        moles.entries.removeIf { (m, until) -> (ticks >= until || !m.isValid).also { if (it) m.remove() } }
+        moles.entries.removeIf { (m, until) -> (ticks >= until || !m.isValid).also {
+            if (it) {
+                bury(m, false)
+                m.remove()
+            }
+        } }
         if (ticks % maxOf(4, 14 - ticks / 200) != 0) return
         val hole = holes.filter { h -> moles.keys.none { it.location.distanceSquared(h) < 1 } }.randomOrNull() ?: return
         val kind = listOf(10 to Material.ZOMBIE_HEAD, 2 to Material.PIGLIN_HEAD, 3 to Material.CREEPER_HEAD).weighted()
         val mole = world.spawn(hole.clone().subtract(0.0, 0.7, 0.0), Zombie::class.java) { z ->
-            z.setBaby()
+            if (pretty) {
+                // as wide as the model
+                z.setAdult()
+                z.isInvisible = true
+            } else z.setBaby()
             z.setAI(false)
             z.setGravity(false)
             z.isSilent = true
-            z.equipment.setHelmet(ItemStack(kind))
+            if (!pretty) z.equipment.setHelmet(ItemStack(kind))
         }
+        kinds[mole] = kind
+        if (pretty) dig(mole, hole, kind)
         moles[mole] = ticks + maxOf(22, 60 - ticks / 60)
         world.playSound(hole, Sound.BLOCK_ROOTED_DIRT_BREAK, 1f, 1f)
     }
@@ -164,7 +226,9 @@ class WhackAMole(c: MatchContext) : Match(c) {
     override fun onEntityDamage(target: Entity, attacker: Gamer?, e: EntityDamageEvent) {
         e.isCancelled = true
         if (attacker == null || moles.remove(target) == null) return
-        when ((target as LivingEntity).equipment?.helmet?.type) {
+        val kind = kinds[target]
+        bury(target, true)
+        when (kind) {
             Material.PIGLIN_HEAD -> attacker.point(5, "金モグラ!")
             Material.CREEPER_HEAD -> {
                 attacker.point(-3, "ハズレ!")
@@ -544,16 +608,37 @@ class ZombieWaves(c: MatchContext) : Match(c) {
     }
 
     private fun boss() {
-        spawnMob(Zombie::class.java, 6.0 + wave).apply {
+        val boss = spawnMob(Zombie::class.java, 6.0 + wave).apply {
             customName(mm("<dark_red><bold>ゾンビの親玉"))
             isCustomNameVisible = true
             getAttribute(Attribute.SCALE)?.baseValue = 2.2
             getAttribute(Attribute.ATTACK_DAMAGE)?.baseValue = 9.0
             equipment.setHelmet(ItemStack(Material.GOLDEN_HELMET))
         }
+        if (!allDressed()) return
+        boss.equipment!!.clear()
+        boss.isInvisible = true
+        val s = stage(boss.location)
+        kings[boss] = s to Puppet(s, Rig.LICH, 2.15f)
+    }
+
+    /** Bosses with models. */
+    private val kings = HashMap<Mob, Pair<Stage, Puppet>>()
+
+    private fun reign() = kings.entries.removeIf { (m, look) ->
+        val (s, puppet) = look
+        if (!m.isValid) {
+            s.clear()
+            return@removeIf true
+        }
+        val prey = m.target
+        if (ticks % 24 == 0 && prey != null && prey.world == m.world && prey.location.distanceSquared(m.location) < 14) puppet.act(Puppet.Action.STRIKE)
+        puppet.update(m.location, 2)
+        false
     }
 
     override fun onTick() {
+        if (ticks % 2 == 0) reign()
         if (nextWave > 0) {
             if (ticks < nextWave) return
             nextWave = 0

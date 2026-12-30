@@ -217,6 +217,31 @@ class MergeBoard {
         cells[i] = if (Random.nextInt(10) == 0) 2 else 1
     }
 
+    /** A tile on its way; [merges] when it becomes one with another at [to]. */
+    class Move(val from: Int, val to: Int, val merges: Boolean)
+
+    /** What [push] is going to do with every tile. */
+    fun moves(dx: Int, dy: Int): List<Move> {
+        val moves = ArrayList<Move>()
+        for (line in 0..3) {
+            val index = (0..3).map { i ->
+                val k = if (dx + dy > 0) 3 - i else i
+                if (dx != 0) line * 4 + k else k * 4 + line
+            }
+            val from = index.filter { cells[it] > 0 }
+            var i = 0
+            var to = 0
+            while (i < from.size) {
+                val pair = i + 1 < from.size && cells[from[i]] == cells[from[i + 1]]
+                moves += Move(from[i], index[to], pair)
+                if (pair) moves += Move(from[++i], index[to], true)
+                i++
+                to++
+            }
+        }
+        return moves
+    }
+
     /** Pushes everything towards ([dx], [dy]); the points made, or -1 when nothing moved. */
     fun push(dx: Int, dy: Int): Int {
         var points = 0

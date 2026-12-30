@@ -187,7 +187,7 @@ class Slippery(c: MatchContext) : Match(c) {
 GameSpec("slippery", "つるつる", Material.BLUE_ICE, PVP, 2, 12, 120, "氷の上で押し合え") { Slippery(it) },
 ```
 
-- 自作のモデルを使うなら `Prop` です。`src/main/resources/assets/junkarcade/` にモデルとテクスチャを置き、`Prop(plugin, 場所, "モデル名", 見せる人)` で出して `pose(行列, ティック)` で滑らかに動かします。`dressed(player)` が false の人には見えないので、ブロックでの表示も残してください。例は `TubeRack`（水の色分け）です。単純な形は `tools/make_assets.py` で作れます。
+- 自作のモデルを使うときは[モデル](#モデル)を見てください。
 - 倒されたり落ちたりすると `onDeath` が呼ばれます。何も書かなければ脱落です。復活させるときは `respawn(g, 秒数) { 場所 }` を呼びます。
 - 壁に向かってクリックする「スマホ画面」型のゲームは `WallGame`、同じ問題を早解きする形なら `PuzzleGame` を継承すると、ブースや順位の処理がいりません。
 - 自己ベストを残したいときは、`Games.kt` の行の最後に `best Record.points("点")`（タイムなら `Record.time()`、生き残った時間なら `Record.survival()`）を付けます。タイムは `submit(g, ミリ秒)` で知らせてください。レースとパズルは最初から対応しています。
@@ -195,3 +195,22 @@ GameSpec("slippery", "つるつる", Material.BLUE_ICE, PVP, 2, 12, 120, "氷の
 - 終わらせるときは `finish(勝者)` です。時間切れのときは、何も書かなければ点数が一番高い人の勝ちになります。
 - プレイヤーが本当に死ぬことはありません（致死ダメージは打ち消して `onDeath` になります）。
 - ゲームの中で例外が起きてもほかの試合には影響しません。20回続いたらその試合だけ中止します。
+
+## モデル
+
+![キャラクターと乗り物](docs/models-1.png)
+![駒と設備](docs/models-2.png)
+
+ゲームの中ではこう見えます（サーバーのデータから描いた予想図です）。
+
+![ゲーム画面](docs/games.png)
+
+すべて `tools/make_assets.py` が作っています。箱を並べて `Shape("名前").box(x1, y1, z1, x2, y2, z2, "色").save()` と書き、`python3 tools/make_assets.py` を実行すると、モデルとテクスチャが `src/main/resources/assets/junkarcade/` にできます。Blockbench で作ったものを直接置いてもかまいません。
+
+ゲームからは、こう使います。
+
+- `stage(場所)` で置き場を作り、`stage.prop("名前", 色)` で出します。`pose(行列, ティック)` で滑らかに動き、`stage.clear()` で全部消えます。
+- 手足のあるものは `Puppet` です。モデルを `<名前>_body` や `<名前>_arm_l` のように部位ごとに作り、`Rig` に関節の位置を書きます。`update(場所, 間隔)` を呼び続けると歩き、`act(STRIKE)` などで動作をします。
+- 見えるのはリソースパックを入れた人だけです。入れていない人のために、ブロックや普通のモブでの表示も残してください。普通のモブは `stage.instead(モブ)` で、モデルが見える人にだけ隠せます。
+- 殴ったり撃ったりする相手は、隠すと当たらなくなります。`allDressed()`（全員がパックを入れている）のときだけ、モブを透明にしてモデルを重ねてください。
+- 壁のゲームは `modelled` を true にすると `Booth.stage` が用意され、`cell(列, 行)` でマスの位置が分かります。

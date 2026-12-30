@@ -1,28 +1,5 @@
 package net.azisaba.jg.plugin.arcade.games
 
-import net.azisaba.jg.plugin.arcade.Dye
-import net.azisaba.jg.plugin.arcade.Gamer
-import net.azisaba.jg.plugin.arcade.Match
-import net.azisaba.jg.plugin.arcade.MatchContext
-import net.azisaba.jg.plugin.arcade.item
-import net.azisaba.jg.plugin.arcade.leather
-import net.azisaba.jg.plugin.arcade.mm
-import org.bukkit.Location
-import org.bukkit.Material
-import org.bukkit.Particle
-import org.bukkit.Sound
-import org.bukkit.attribute.Attribute
-import org.bukkit.entity.BlockDisplay
-import org.bukkit.entity.Entity
-import org.bukkit.entity.LivingEntity
-import org.bukkit.entity.Player
-import org.bukkit.event.entity.EntityDamageByEntityEvent
-import org.bukkit.event.entity.EntityDamageEvent
-import org.bukkit.event.player.PlayerInteractEvent
-import org.bukkit.inventory.ItemStack
-import org.bukkit.potion.PotionEffectType
-import org.bukkit.util.Vector
-import org.joml.Vector3f
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -32,6 +9,34 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+import net.azisaba.jg.plugin.arcade.Dye
+import net.azisaba.jg.plugin.arcade.Gamer
+import net.azisaba.jg.plugin.arcade.Match
+import net.azisaba.jg.plugin.arcade.MatchContext
+import net.azisaba.jg.plugin.arcade.Prop
+import net.azisaba.jg.plugin.arcade.Stage
+import net.azisaba.jg.plugin.arcade.item
+import net.azisaba.jg.plugin.arcade.leather
+import net.azisaba.jg.plugin.arcade.mm
+import org.bukkit.Color
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.Particle
+import org.bukkit.Sound
+import org.bukkit.attribute.Attribute
+import org.bukkit.entity.BlockDisplay
+import org.bukkit.entity.Entity
+import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Player
+import org.bukkit.entity.TextDisplay
+import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityDamageEvent
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.inventory.ItemStack
+import org.bukkit.potion.PotionEffectType
+import org.bukkit.util.Vector
+import org.joml.Matrix4f
+import org.joml.Vector3f
 
 /** 橋づくり競走: pick up blocks of your colour and build stairs with them. */
 class BridgeRace(c: MatchContext) : RaceGame(c, 1) {
@@ -398,7 +403,64 @@ class StackTower(c: MatchContext) : Match(c) {
 
 /** 数字の魚: eat what has a smaller number, flee from what has a bigger one. */
 class FishTank(c: MatchContext) : Match(c) {
-    private class Fish(val body: LivingEntity, val n: Int, var way: Vector)
+    private class Fish(val body: LivingEntity, val n: Int, var way: Vector) {
+        var stage: Stage? = null
+        var front: Prop? = null
+        var tail: Prop? = null
+        var label: TextDisplay? = null
+        val phase = Random.nextInt(20)
+
+        fun remove() {
+            body.remove()
+            label?.remove()
+            stage?.clear()
+        }
+    }
+
+    private val paints = listOf(0xFF8A3C, 0x50B4FF, 0xFFE05A, 0xFF6E9C, 0x7CE08A, 0xB48CFF, 0xF25A5A).map { Color.fromRGB(it) }
+
+    /** Models for those with the pack; the others keep their cod. */
+    private fun dress(f: Fish) {
+        val viewers = dressed()
+        if (viewers.isEmpty()) return
+        val s = stage(f.body.location, viewers)
+        s.instead(f.body)
+        f.stage = s
+        // the big ones are sharks
+        val kind = if (size(f.n) > 1.6 && Random.nextInt(3) > 0) "shark" else listOf("fish_round", "fish_long", "fish_angel").random()
+        val color = if (kind == "shark") Color.fromRGB(0x8AA0C0) else paints.random()
+        f.front = s.prop(kind, color)
+        f.tail = s.prop("${kind}_tail", color)
+        f.label = world.spawn(f.body.location, TextDisplay::class.java) {
+            it.isPersistent = false
+            it.isVisibleByDefault = false
+            it.billboard = org.bukkit.entity.Display.Billboard.CENTER
+            it.backgroundColor = Color.fromARGB(0, 0, 0, 0)
+            it.isShadowed = true
+            it.isSeeThrough = true
+            it.text(mm("<white><bold>${f.n}"))
+            it.teleportDuration = 2
+            it.transformation = it.transformation.apply { scale.set((1.2 + size(f.n) * 0.7).toFloat()) }
+        }
+        viewers.forEach { it.showEntity(plugin, f.label!!) }
+    }
+
+    private fun swim(f: Fish) {
+        val front = f.front ?: return
+        val l = f.body.location
+        val scale = (f.body.boundingBox.widthX * 1.25).toFloat().coerceAtLeast(0.6f)
+        val middle = l.clone().add(0.0, f.body.boundingBox.height / 2, 0.0)
+        val yaw = ((180f - l.yaw) / 180f * kotlin.math.PI).toFloat()
+        val wag = kotlin.math.sin((ticks + f.phase) * 0.35f)
+        val body = Matrix4f().rotateY(yaw + wag * 0.08f).scale(scale)
+        front.move(middle, 2)
+        f.tail?.move(middle, 2)
+        f.label?.teleport(middle.clone().add(0.0, scale * 0.6 + 0.2, 0.0))
+        if ((ticks + f.phase) % 4 > 1) return
+        front.pose(body, 4)
+        // the joint is where the body ends
+        f.tail?.pose(Matrix4f(body).translate(0f, 0f, 0.38f).rotateY(wag * 0.5f).translate(0f, 0f, -0.38f), 4)
+    }
 
     private val fish = ArrayList<Fish>()
     private val kinds = listOf(org.bukkit.entity.EntityType.COD, org.bukkit.entity.EntityType.SALMON, org.bukkit.entity.EntityType.TROPICAL_FISH, org.bukkit.entity.EntityType.SQUID)
@@ -454,7 +516,7 @@ class FishTank(c: MatchContext) : Match(c) {
         body.customName(mm("<white><bold>$n"))
         body.isCustomNameVisible = true
         body.getAttribute(Attribute.SCALE)?.baseValue = size(n) * 1.6
-        fish += Fish(body, n, Vector.getRandom().subtract(Vector(0.5, 0.5, 0.5)).normalize())
+        fish += Fish(body, n, Vector.getRandom().subtract(Vector(0.5, 0.5, 0.5)).normalize()).also { dress(it) }
     }
 
     override fun onTick() {
@@ -470,6 +532,7 @@ class FishTank(c: MatchContext) : Match(c) {
             l.y = l.y.coerceIn(FLOOR + 1.0, TOP - 1.0)
             l.direction = f.way
             f.body.teleport(l)
+            if (ticks % 2 == 0) swim(f)
         }
         for (g in active) {
             val p = g.player
@@ -481,7 +544,7 @@ class FishTank(c: MatchContext) : Match(c) {
                     break
                 }
                 fish -= f
-                f.body.remove()
+                f.remove()
                 eat(g, 1 + f.n / 4)
             }
             if (g.respawning) continue
