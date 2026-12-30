@@ -187,6 +187,7 @@ class Slippery(c: MatchContext) : Match(c) {
 GameSpec("slippery", "つるつる", Material.BLUE_ICE, PVP, 2, 12, 120, "氷の上で押し合え") { Slippery(it) },
 ```
 
+- 自作のモデルを使うなら `Prop` です。`src/main/resources/assets/junkarcade/` にモデルとテクスチャを置き、`Prop(plugin, 場所, "モデル名", 見せる人)` で出して `pose(行列, ティック)` で滑らかに動かします。`dressed(player)` が false の人には見えないので、ブロックでの表示も残してください。例は `TubeRack`（水の色分け）です。単純な形は `tools/make_assets.py` で作れます。
 - 倒されたり落ちたりすると `onDeath` が呼ばれます。何も書かなければ脱落です。復活させるときは `respawn(g, 秒数) { 場所 }` を呼びます。
 - 壁に向かってクリックする「スマホ画面」型のゲームは `WallGame`、同じ問題を早解きする形なら `PuzzleGame` を継承すると、ブースや順位の処理がいりません。
 - 自己ベストを残したいときは、`Games.kt` の行の最後に `best Record.points("点")`（タイムなら `Record.time()`、生き残った時間なら `Record.survival()`）を付けます。タイムは `submit(g, ミリ秒)` で知らせてください。レースとパズルは最初から対応しています。

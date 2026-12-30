@@ -273,11 +273,20 @@ class WaterSort(c: MatchContext) : PuzzleGame<WaterSort.Rack>(c, 17, 7, 5, 90) {
     class Rack(g: Gamer, x: Int) : Booth(g, x) {
         var tubes: List<List<Dye>> = emptyList()
         var chosen = -1
+
+        /** For players with the resource pack; the others get blocks. */
+        var look: TubeRack? = null
     }
 
     private var puzzle = TubePuzzle(emptyList())
 
-    override fun booth(g: Gamer, x: Int) = Rack(g, x)
+    /** Of the tube [i]; they stand in the middle, however many there are. */
+    private fun column(i: Int) = i * 2 + 1 + (width - 1) / 2 - puzzle.tubes.size
+
+    override fun booth(g: Gamer, x: Int) = Rack(g, x).also { b ->
+        if (dressed(g.player)) b.look = TubeRack(plugin, at(x + 0.5, 65.0, 7.45), gamers.values.map { it.player }.filter { dressed(it) }, width, height, { (width / 2 - column(it)).toFloat() }, ::later)
+    }
+
     override fun compose(round: Int) {
         puzzle = TubePuzzle.random(minOf(6, 2 + round))
     }
@@ -285,13 +294,19 @@ class WaterSort(c: MatchContext) : PuzzleGame<WaterSort.Rack>(c, 17, 7, 5, 90) {
     override fun reset(b: Rack) {
         b.tubes = puzzle.tubes
         b.chosen = -1
+        b.look?.let { return it.lay(b.tubes) }
         for (u in 0 until width) for (v in 0 until height) set(b, u, v, Material.AIR)
         draw(b)
     }
 
+    override fun onLeave(g: Gamer) {
+        booths[g]?.look?.remove()
+        super.onLeave(g)
+    }
+
     private fun draw(b: Rack) {
         b.tubes.forEachIndexed { i, t ->
-            val u = i * 2 + 1
+            val u = column(i)
             for (v in 0..TubePuzzle.SIZE) set(b, u, v, if (v == 0) Material.SMOOTH_QUARTZ else t.getOrNull(v - 1)?.block("STAINED_GLASS") ?: Material.LIGHT_GRAY_STAINED_GLASS)
             set(b, u, TubePuzzle.SIZE + 1, if (i == b.chosen) Material.GLOWSTONE else Material.AIR)
         }
@@ -299,21 +314,24 @@ class WaterSort(c: MatchContext) : PuzzleGame<WaterSort.Rack>(c, 17, 7, 5, 90) {
 
     override fun play(b: Rack, u: Int, v: Int) {
         // the gaps belong to the nearest tube
-        val i = (u - 1).coerceAtLeast(0) / 2
-        if (i >= b.tubes.size) return
+        val i = Math.floorDiv(u - column(0), 2)
+        if (i !in b.tubes.indices) return
         if (b.chosen < 0) {
             if (b.tubes[i].isEmpty()) return
             b.chosen = i
+            b.look?.choose(i)
             b.sound(Sound.ITEM_BOTTLE_FILL)
         } else {
             val next = TubePuzzle.pour(b.tubes, b.chosen, i)
+            val from = b.chosen
             b.chosen = if (next == null && i != b.chosen && b.tubes[i].isNotEmpty()) i else -1
+            if (next == null) b.look?.choose(b.chosen) else b.look?.pour(from, i, next)
             if (next != null) {
                 b.tubes = next
                 b.sound(Sound.ITEM_BOTTLE_EMPTY)
             }
         }
-        draw(b)
+        if (b.look == null) draw(b)
         if (TubePuzzle.solved(b.tubes)) solve(b)
     }
 }

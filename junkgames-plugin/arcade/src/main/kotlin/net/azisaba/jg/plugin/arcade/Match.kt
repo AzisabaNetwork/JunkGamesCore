@@ -226,6 +226,9 @@ abstract class Match(private val context: MatchContext) {
     fun gamer(p: Player): Gamer? = gamers[p.uniqueId]
     fun at(x: Double, y: Double, z: Double, yaw: Float = 0f, pitch: Float = 0f) = Location(world, x, y, z, yaw, pitch)
 
+    /** Whether [p] sees models of the resource pack. */
+    protected fun dressed(p: Player): Boolean = JunkGamesSdk.get().hasResourcePack(p)
+
     /** Runs once after [delay] ticks, unless the match is closed before. */
     protected fun later(delay: Int, run: () -> Unit) {
         tasks += Task(age + maxOf(1, delay), 0, run)

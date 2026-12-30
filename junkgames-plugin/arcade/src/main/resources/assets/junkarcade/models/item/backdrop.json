@@ -1,0 +1,1 @@
+{"textures":{"all":"junkarcade:item/backdrop","particle":"junkarcade:item/backdrop"},"elements":[{"from":[-16,0,7.75],"to":[32,16,8.25],"faces":{"north":{"texture":"#all","uv":[0,0,16,16]},"south":{"texture":"#all","uv":[0,0,16,16]}}}]}
